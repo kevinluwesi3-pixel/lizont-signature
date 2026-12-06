@@ -1,0 +1,5 @@
+<%# Lizont (#1007) : « document retiré » (remplace submit_form/archived de DocuSeal 3.4.1). %>
+<%= render 'lizont/status', account: @submitter.account,
+           title: 'Document retiré',
+           document: LizontPage.document_name(@submitter.submission),
+           message: "#{LizontPage.sender_name(@submitter.submission, @submitter) || "L'expéditeur"} a retiré ce document : il n'y a plus rien à signer." %>

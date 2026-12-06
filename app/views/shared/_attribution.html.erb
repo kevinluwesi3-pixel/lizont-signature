@@ -1,0 +1,9 @@
+<%# Lizont (#1005) : le pied des pages du signataire. La mention d'origine de DocuSeal (shared/powered_by, inchangée)
+    RESTE, en petit : LICENSE_ADDITIONAL_TERMS de DocuSeal, au titre de la section 7(b) de l'AGPL v3, exige que
+    « a covered work must retain the original DocuSeal attribution in interactive user interfaces ». Ne pas la retirer. %>
+<footer class="lizont-footer">
+  <p class="lizont-footer-main">Chaque étape est horodatée et jointe au document signé.</p>
+  <div class="lizont-footer-attribution">
+    <%= render 'shared/powered_by', with_counter: local_assigns[:with_counter], link_path: local_assigns[:link_path] %>
+  </div>
+</footer>

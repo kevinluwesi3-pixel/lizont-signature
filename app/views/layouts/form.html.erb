@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<%# Lizont (#1005) : le gabarit des pages du signataire (copie de layouts/form de DocuSeal 3.4.1), plus le titre par
+    défaut « Lizont » et la feuille de style de Lizont, chargée APRÈS celle de DocuSeal pour la surcharger. %>
+<html data-theme="docuseal" lang="<%= I18n.locale %>">
+  <head>
+    <% content_for(:html_title, 'Lizont') unless content_for?(:html_title) %>
+    <%= render 'layouts/head_tags' %>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <%= csrf_meta_tags %>
+    <% if ENV['ROLLBAR_CLIENT_TOKEN'] %>
+      <meta name="rollbar-token" content="<%= ENV.fetch('ROLLBAR_CLIENT_TOKEN', nil) %>">
+      <%= javascript_pack_tag 'rollbar', 'form', defer: true %>
+    <% else %>
+      <%= javascript_pack_tag 'form', defer: true %>
+    <% end %>
+    <%= stylesheet_pack_tag 'form', media: 'all', data: { turbo_track: 'dynamic' } %>
+    <link rel="stylesheet" href="/lizont/signature.css?v=4" media="all">
+  </head>
+  <body class="lizont">
+    <main>
+      <%= yield %>
+    </main>
+  </body>
+</html>

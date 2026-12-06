@@ -1,0 +1,5 @@
+<%# Lizont (#1007) : « en attente d'un autre signataire » (remplace submit_form/awaiting de DocuSeal 3.4.1). %>
+<%= render 'lizont/status', account: @submitter.account,
+           title: 'Pas encore votre tour',
+           document: LizontPage.document_name(@submitter.submission),
+           message: "Une autre personne doit signer avant vous. Revenez par ce même lien un peu plus tard." %>

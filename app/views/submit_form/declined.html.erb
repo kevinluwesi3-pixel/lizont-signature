@@ -1,0 +1,8 @@
+<%# Lizont (#1007) : « Votre refus a été enregistré » (remplace submit_form/declined de DocuSeal 3.4.1). Elle ne dit
+    que ce qui est vrai : Lizont voit le refus et relit le motif donné (sans lien, une ligne), qu'il écrit dans le fil
+    de la tâche de l'expéditeur comme texte d'un tiers, et cite dans l'accusé de réception au signataire. %>
+<% lz_sender = LizontPage.sender_name(@submitter.submission, @submitter) %>
+<%= render 'lizont/status', account: @submitter.account,
+           title: 'Votre refus a été enregistré',
+           document: LizontPage.document_name(@submitter.submission),
+           message: "Refusé le #{LizontPage.fr_date(@submitter.declined_at, @submitter.account.timezone)}. #{lz_sender || "L'expéditeur"} le verra dans Lizont. Vous n'avez plus rien à faire." %>

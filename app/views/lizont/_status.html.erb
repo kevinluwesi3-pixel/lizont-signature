@@ -1,0 +1,21 @@
+<%# Lizont (#1007) : le gabarit des pages d'état du signataire (signé, refusé, expiré, en attente, retiré), sur le
+    modèle des fins de parcours de Yousign : la fleur et le nom du document en haut, au centre, puis une carte blanche
+    avec le titre, la phrase d'état et, au besoin, le bouton et la note. Aucun pictogramme.
+    Locaux : title, document, message, account ; facultatifs : lead (la phrase en gras sous le titre), actions. %>
+<div class="lz-state">
+  <header class="lz-state-head">
+    <%= render 'lizont/brand' %>
+    <p class="lz-state-doc" dir="auto"><%= document %></p>
+  </header>
+  <section class="lz-state-card" aria-labelledby="lizont_status_title">
+    <h1 id="lizont_status_title" class="lz-state-title"><%= title %></h1>
+    <% if local_assigns[:lead].present? %>
+      <p class="lz-state-lead"><%= lead %></p>
+    <% end %>
+    <p class="lz-state-message"><%= message %></p>
+    <% if local_assigns[:actions].present? %>
+      <div class="lz-state-actions"><%= actions %></div>
+    <% end %>
+  </section>
+  <%= render 'shared/attribution', link_path: '/start', account: local_assigns[:account] %>
+</div>

@@ -1,0 +1,5 @@
+<%# Lizont (#1007) : « Ce lien a expiré » (remplace submit_form/expired de DocuSeal 3.4.1). %>
+<%= render 'lizont/status', account: @submitter.account,
+           title: 'Ce lien a expiré',
+           document: LizontPage.document_name(@submitter.submission),
+           message: "La signature était possible jusqu'au #{LizontPage.fr_date(@submitter.submission.expire_at, @submitter.account.timezone)}. Demandez un nouveau lien à #{LizontPage.sender_name(@submitter.submission, @submitter) || "l'expéditeur"}." %>

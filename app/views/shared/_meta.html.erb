@@ -1,0 +1,22 @@
+<%# Lizont (#1005) : copie de shared/_meta de DocuSeal 3.4.1, aux couleurs de Lizont : nom du site, icône, pas de
+    compte X de DocuSeal ni d'image d'aperçu de DocuSeal (un lien collé dans une messagerie montre Lizont). %>
+<% if Docuseal.demo? || (request.path != '/' && !devise_controller?) %>
+  <meta name="robots" content="noindex">
+<% end %>
+<% title = content_for(:html_title) || 'Lizont' %>
+<% description = content_for(:html_description) || 'Signature de documents en ligne avec Lizont.' %>
+<meta name="description" content="<%= description %>">
+<meta property="og:title" content="<%= title %>">
+<meta property="og:description" content="<%= description %>">
+<meta property="og:type" content="website">
+<meta property="og:url" content="<%= root_url %>">
+<meta property="og:site_name" content="Lizont">
+<% if content_for(:preview_image_url).present? && !content_for(:disable_image_preview) %>
+  <meta property="og:image" content="<%= content_for(:preview_image_url) %>">
+  <meta name="twitter:image" content="<%= content_for(:preview_image_url) %>">
+<% end %>
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="<%= title %>">
+<meta name="twitter:description" content="<%= description %>">
+<link rel="icon" type="image/svg+xml" href="/lizont/favicon.svg">
+<meta name="theme-color" content="#F6F6F8">
