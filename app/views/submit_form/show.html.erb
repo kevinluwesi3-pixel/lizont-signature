@@ -1,11 +1,10 @@
-<%# Lizont (#1007) : la page du signataire en PARCOURS, sur le modèle de Yousign. Copie de submit_form/show de DocuSeal
-    3.4.1 pour tout ce qui fait marcher la signature (pages, valeurs déjà posées, formulaire compilé, fenêtres Refuser et
-    Déléguer : mêmes éléments, mêmes ids). Lizont ajoute autour :
-    1. l'ARRIVÉE (lz_arrival) : la fleur, le document, qui invite et quand, « Commencer », l'aperçu de la page 1 ;
-    2. la COLONNE (lz_side) : « Vous signez en tant que », le document, les étapes Document puis Signature ;
-    3. la BARRE du bas (lz_bar) : « Refuser de signer », le compte des champs, et le bouton du formulaire de DocuSeal
-       (« Commencer maintenant », « Continuer », « Signer maintenant ») posé à droite par la feuille de style.
-    public/lizont/parcours.js tient les étapes, le compte et les repères de marge d'après l'état du formulaire, sans
+<%# Lizont (#1007, #1010) : la page du signataire, refaite le 06/12 dans le langage des e-mails validés (carte blanche,
+    vraie fleur de Lizont, titres nets, UNE action violette) et sur le parcours de Yousign : l'arrivée, la lecture
+    (colonne à gauche, document au centre, barre du bas avec le compte des champs et l'action), la fenêtre de signature
+    (composant Vue recompilé : src/app/javascript/submission_form). Sans pastilles d'étapes.
+    Tout ce qui fait marcher la signature est la copie de submit_form/show de DocuSeal 3.4.1 : pages, valeurs déjà
+    posées, formulaire compilé (submission-form), fenêtres Refuser et Déléguer (mêmes formulaires, mêmes adresses).
+    public/lizont/parcours.js tient le compte des champs et les repères de marge d'après l'état du formulaire, sans
     jamais l'écrire. Aucune donnée n'est insérée en HTML brut. %>
 <%= render 'shared/html_title', title: @submitter.submission.name || @submitter.submission.template&.name %>
 <% content_for(:native_title, @submitter.submission.name || @submitter.submission.template&.name) if turbo_native_app? %>
@@ -25,7 +24,6 @@
 <% lz_submission = @submitter.submission %>
 <% lz_sender = LizontPage.sender_name(lz_submission, @submitter) %>
 <% lz_title = LizontPage.document_name(lz_submission) %>
-<% lz_docs = LizontPage.documents_label(schema.size) %>
 <% lz_pages = LizontPage.pages_label(LizontPage.page_count(lz_submission)) %>
 <% lz_signer = @submitter.name.presence || @submitter.email.presence || @submitter.phone %>
 <% lz_remaining = LizontPage.remaining_count(@submitter) %>
@@ -38,143 +36,150 @@
   <% lz_first_img = lz_first_doc.preview_images.loaded? ? lz_first_doc.preview_images.find { |e| e.filename.base.to_i.zero? } : nil %>
   <% lz_thumb = lz_first_img ? lz_first_img.url(time: service_url_time) : preview_document_page_path(lz_first_doc.signed_key, "0#{Templates::ProcessDocument::PREVIEW_FORMAT}") %>
 <% end %>
+<% lz_deadline = lz_submission.expire_at && LizontPage.fr_date(lz_submission.expire_at, @submitter.account.timezone) %>
+<% lz_ago = LizontPage.time_ago(@submitter.sent_at || lz_submission.created_at) %>
 <% if lz_arrival %>
-  <section id="lz_arrival" class="lz-arrival" aria-labelledby="lz_arrival_title" data-slug="<%= @submitter.slug %>">
-    <div class="lz-arrival-head">
+  <section id="lz_arrival" class="lz-page lz-arrival" aria-labelledby="lz_arrival_title" data-slug="<%= @submitter.slug %>">
+    <div class="lz-card">
       <%= render 'lizont/brand' %>
-      <h1 id="lz_arrival_title" class="lz-arrival-title" dir="auto"><%= lz_title %></h1>
-      <p class="lz-arrival-line">
-        <% if lz_sender %>
-          <strong><%= lz_sender %></strong> vous a invité à signer <%= lz_docs %><% if (ago = LizontPage.time_ago(@submitter.sent_at || lz_submission.created_at)) %>, <%= ago %><% end %>.
-        <% else %>
-          Vous êtes invité à signer <%= lz_docs %>.
-        <% end %>
-      </p>
-      <button type="button" id="lz_start" class="lz-primary">Commencer</button>
-    </div>
-    <div class="lz-arrival-preview">
-      <figure class="lz-arrival-doc">
-        <% if lz_thumb %>
-          <img src="<%= lz_thumb %>" alt="Aperçu de la première page" class="lz-arrival-page">
-        <% end %>
-        <figcaption>
-          <span class="lz-arrival-doc-name" dir="auto"><%= lz_title %></span>
-          <% if lz_pages %><span class="lz-arrival-doc-meta"><%= lz_pages %></span><% end %>
-        </figcaption>
-      </figure>
-      <%= render 'shared/attribution', link_path: '/start', account: @submitter.account %>
-    </div>
-  </section>
-<% end %>
-<div style="max-height: -webkit-fill-available;">
-  <div id="scrollbox">
-    <div id="sr_only_content"></div>
-    <%= banner_html %>
-    <aside id="lz_side" class="lz-side" aria-label="Votre signature">
-      <div class="lz-side-brand"><%= render 'lizont/brand' %></div>
-      <p class="lz-side-as">Vous signez en tant que<br><strong dir="auto"><%= lz_signer %></strong></p>
-      <h1 id="signing_form_header" class="lz-side-title" dir="auto"><%= lz_title %></h1>
-      <% if lz_sender %>
-        <p class="lz-side-from">De la part de <%= lz_sender %></p>
-      <% end %>
-      <% if lz_submission.expire_at %>
-        <p class="lz-side-from">À signer avant le <%= LizontPage.fr_date(lz_submission.expire_at, @submitter.account.timezone) %></p>
-      <% end %>
-      <p class="lz-side-label"><%= lz_docs %></p>
-      <div class="lz-side-doc">
-        <% if lz_thumb %>
-          <img src="<%= lz_thumb %>" alt="" aria-hidden="true" class="lz-side-thumb">
-        <% end %>
-        <span class="lz-side-doc-text">
-          <span class="lz-side-doc-name" dir="auto"><%= lz_title %></span>
-          <% if lz_pages %><span class="lz-side-doc-meta"><%= lz_pages %></span><% end %>
+      <h1 id="lz_arrival_title" class="lz-title" dir="auto"><%= LizontPage.invite_title(lz_sender, lz_title) %></h1>
+      <p class="lz-text">Lisez le document, complétez les champs demandés puis signez en ligne. Aucun compte à créer.</p>
+      <div class="lz-doc-row">
+        <span class="lz-doc-thumb" aria-hidden="true">
+          <% if lz_thumb %><img src="<%= lz_thumb %>" alt=""><% end %>
+        </span>
+        <span class="lz-doc-text">
+          <span class="lz-doc-name" dir="auto"><%= lz_title %></span>
+          <span class="lz-doc-meta"><%= ['PDF', lz_pages].compact.join(' · ') %><% if lz_remaining.positive? %> · <%= lz_remaining == 1 ? '1 champ à compléter' : "#{lz_remaining} champs à compléter" %><% end %></span>
         </span>
       </div>
-      <ol class="lz-steps" aria-label="Étapes">
-        <% LizontPage.steps(@submitter).each_with_index do |step, i| %>
-          <li class="lz-step" data-step="<%= step[:key] %>">
-            <span class="lz-step-dot" aria-hidden="true"><span class="lz-step-num"><%= i + 1 %></span></span>
-            <span class="lz-step-label"><%= step[:label] %></span>
-          </li>
-        <% end %>
-      </ol>
-    </aside>
+      <dl class="lz-facts">
+        <div class="lz-fact"><dt>Signataire</dt><dd dir="auto"><%= lz_signer %></dd></div>
+        <% if lz_deadline %><div class="lz-fact"><dt>À signer avant le</dt><dd><%= lz_deadline %></dd></div><% end %>
+        <% if lz_ago %><div class="lz-fact"><dt>Envoyé</dt><dd><%= lz_ago %></dd></div><% end %>
+      </dl>
+      <div class="lz-actions">
+        <button type="button" id="lz_start" class="lz-btn lz-btn-primary">Lire et signer</button>
+      </div>
+      <div class="lz-rule" role="presentation"></div>
+      <p class="lz-small">Ce lien vous est personnel : ne le transférez pas. Chaque étape (heure, adresse IP, appareil) est enregistrée et jointe au document signé.</p>
+    </div>
+    <%= render 'shared/attribution', link_path: '/start', account: @submitter.account %>
+  </section>
+<% end %>
+<div class="lz-reader">
+  <aside id="lz_side" class="lz-side" aria-label="Le document">
+    <%= render 'lizont/brand' %>
+    <% if lz_can_decline %>
+      <%# Sur téléphone, « Refuser de signer » passe en haut : la barre du bas garde le compte et l'action. %>
+      <modal-button class="lz-side-decline" data-target="<%= decline_modal_id %>">
+        <button type="button" class="lz-btn lz-btn-quiet">Refuser</button>
+      </modal-button>
+    <% end %>
+    <div class="lz-side-block">
+      <p class="lz-eyebrow">Document</p>
+      <h1 id="signing_form_header" class="lz-side-title" dir="auto"><%= lz_title %></h1>
+      <p class="lz-side-meta"><%= ['PDF', lz_pages].compact.join(' · ') %></p>
+      <% if lz_sender %><p class="lz-side-line">De la part de <%= lz_sender %></p><% end %>
+      <% if lz_deadline %><p class="lz-side-line">À signer avant le <%= lz_deadline %></p><% end %>
+    </div>
+    <div class="lz-side-block">
+      <p class="lz-eyebrow">Vous signez en tant que</p>
+      <p class="lz-side-signer" dir="auto"><%= lz_signer %></p>
+      <% if @submitter.email.present? && @submitter.name.present? %><p class="lz-side-line" dir="auto"><%= @submitter.email %></p><% end %>
+    </div>
+  </aside>
+  <div id="scrollbox" class="lz-main">
     <div class="lz-doc">
-      <div id="search_container" class="sticky top-8 h-0 z-30"></div>
-      <% schema.each do |item| %>
-        <% document = @submitter.submission.schema_documents.find { |a| a.uuid == item['attachment_uuid'] } %>
-        <div id="document-<%= document.uuid %>">
-          <div class="sr_only_content"></div>
-          <% document_annots_index = document.metadata.dig('pdf', 'annotations')&.group_by { |e| e['page'] } || {} %>
-          <% preview_images_index = document.preview_images.loaded? ? document.preview_images.index_by { |e| e.filename.base.to_i } : {} %>
-          <% lazyload_metadata = document.preview_images.last&.metadata || Templates::ProcessDocument::US_LETTER_SIZE %>
-          <% (document.metadata.dig('pdf', 'number_of_pages') || (document.preview_images.loaded? ? preview_images_index.size : document.preview_images.size)).times do |index| %>
-            <% page = preview_images_index[index] || page_blob_struct.new(metadata: lazyload_metadata, url: preview_document_page_path(document.signed_key, "#{index}#{Templates::ProcessDocument::PREVIEW_FORMAT}")) %>
-            <page-container class="block relative my-4 shadow-md" style="container-type: size; aspect-ratio: <%= width = page.metadata['width'] %> / <%= height = page.metadata['height'] %>">
-              <img loading="lazy" src="<%= page.is_a?(ActiveStorage::Attachment) ? page.url(time: service_url_time) : page.url %>" width="<%= width %>" height="<%= height %>" alt="<%= "#{item['name']} - #{t('page')} #{index + 1}" %>">
-              <div id="page-<%= [document.uuid, index].join('-') %>" class="top-0 bottom-0 left-0 right-0 absolute">
-                <% if annots = document_annots_index[index] %>
-                  <%= render 'submit_form/annotations', annots: %>
-                <% end %>
-                <% fields_index.dig(document.uuid, index)&.each do |(area, field)| %>
-                  <% value = values[field['uuid']].presence || (field['readonly'] == true && field['default_value'].present? ? Submitters::SubmitValues.template_default_value_for_submitter(field['default_value'], @submitter.submission.submitters.find { |e| e.uuid == field['submitter_uuid'] }, with_time: false) : nil) %>
-                  <% next if value.blank? %>
-                  <% next if !field['readonly'] && field['submitter_uuid'] == @submitter.uuid %>
-                  <% next if value == '{{date}}' && field['submitter_uuid'] != @submitter.uuid %>
-                  <% next if field['conditions'].present? && values[field['uuid']].blank? && field['submitter_uuid'] != @submitter.uuid %>
-                  <% next if field['conditions'].present? && field['submitter_uuid'] == @submitter.uuid %>
-                  <% next if field.dig('preferences', 'formula').present? && field['submitter_uuid'] == @submitter.uuid %>
-                  <%= render 'submissions/value', page_width: width, page_height: height, font_scale:, area:, field:, attachments_index: @attachments_index, value: field.dig('preferences', 'mask').present? ? TextUtils.mask_value(value, field.dig('preferences', 'mask')) : value, locale: @submitter.account.locale, timezone: @submitter.account.timezone, submitter: submitters_index[field['submitter_uuid']], with_signature_id: @form_configs[:with_signature_id], with_submitter_timezone: @form_configs[:with_submitter_timezone], with_timestamp_seconds: @form_configs[:with_timestamp_seconds], with_signature_id_reason: @form_configs[:with_signature_id_reason], with_signature_id_completed_at: @form_configs[:with_signature_id_completed_at] %>
-                <% end %>
-              </div>
-            </page-container>
-          <% end %>
-        </div>
-      <% end %>
+      <div id="sr_only_content"></div>
+      <%= banner_html %>
+        <div id="search_container" class="sticky top-8 h-0 z-30"></div>
+        <% schema.each do |item| %>
+          <% document = @submitter.submission.schema_documents.find { |a| a.uuid == item['attachment_uuid'] } %>
+          <div id="document-<%= document.uuid %>">
+            <div class="sr_only_content"></div>
+            <% document_annots_index = document.metadata.dig('pdf', 'annotations')&.group_by { |e| e['page'] } || {} %>
+            <% preview_images_index = document.preview_images.loaded? ? document.preview_images.index_by { |e| e.filename.base.to_i } : {} %>
+            <% lazyload_metadata = document.preview_images.last&.metadata || Templates::ProcessDocument::US_LETTER_SIZE %>
+            <% (document.metadata.dig('pdf', 'number_of_pages') || (document.preview_images.loaded? ? preview_images_index.size : document.preview_images.size)).times do |index| %>
+              <% page = preview_images_index[index] || page_blob_struct.new(metadata: lazyload_metadata, url: preview_document_page_path(document.signed_key, "#{index}#{Templates::ProcessDocument::PREVIEW_FORMAT}")) %>
+              <page-container class="block relative my-4 shadow-md" style="container-type: size; aspect-ratio: <%= width = page.metadata['width'] %> / <%= height = page.metadata['height'] %>">
+                <img loading="lazy" src="<%= page.is_a?(ActiveStorage::Attachment) ? page.url(time: service_url_time) : page.url %>" width="<%= width %>" height="<%= height %>" alt="<%= "#{item['name']} - #{t('page')} #{index + 1}" %>">
+                <div id="page-<%= [document.uuid, index].join('-') %>" class="top-0 bottom-0 left-0 right-0 absolute">
+                  <% if annots = document_annots_index[index] %>
+                    <%= render 'submit_form/annotations', annots: %>
+                  <% end %>
+                  <% fields_index.dig(document.uuid, index)&.each do |(area, field)| %>
+                    <% value = values[field['uuid']].presence || (field['readonly'] == true && field['default_value'].present? ? Submitters::SubmitValues.template_default_value_for_submitter(field['default_value'], @submitter.submission.submitters.find { |e| e.uuid == field['submitter_uuid'] }, with_time: false) : nil) %>
+                    <% next if value.blank? %>
+                    <% next if !field['readonly'] && field['submitter_uuid'] == @submitter.uuid %>
+                    <% next if value == '{{date}}' && field['submitter_uuid'] != @submitter.uuid %>
+                    <% next if field['conditions'].present? && values[field['uuid']].blank? && field['submitter_uuid'] != @submitter.uuid %>
+                    <% next if field['conditions'].present? && field['submitter_uuid'] == @submitter.uuid %>
+                    <% next if field.dig('preferences', 'formula').present? && field['submitter_uuid'] == @submitter.uuid %>
+                    <%= render 'submissions/value', page_width: width, page_height: height, font_scale:, area:, field:, attachments_index: @attachments_index, value: field.dig('preferences', 'mask').present? ? TextUtils.mask_value(value, field.dig('preferences', 'mask')) : value, locale: @submitter.account.locale, timezone: @submitter.account.timezone, submitter: submitters_index[field['submitter_uuid']], with_signature_id: @form_configs[:with_signature_id], with_submitter_timezone: @form_configs[:with_submitter_timezone], with_timestamp_seconds: @form_configs[:with_timestamp_seconds], with_signature_id_reason: @form_configs[:with_signature_id_reason], with_signature_id_completed_at: @form_configs[:with_signature_id_completed_at] %>
+                  <% end %>
+                </div>
+              </page-container>
+            <% end %>
+          </div>
+        <% end %>
       <% unless turbo_native_app? %>
-        <%= render 'shared/attribution', link_path: '/start', account: @submitter.account, with_style: false %>
         <% if @form_configs[:policy_links].present? %>
           <div class="lz-policy">
             <%= MarkdownToHtml.call(@form_configs[:policy_links]) %>
           </div>
         <% end %>
+        <%= render 'shared/attribution', link_path: '/start', account: @submitter.account %>
       <% end %>
     </div>
   </div>
 </div>
-<div id="lz_bar" class="lz-bar">
-  <div class="lz-bar-start">
-    <% if lz_can_decline %>
-      <modal-button data-target="<%= decline_modal_id %>">
-        <button type="button" id="decline_button" class="lz-quiet">Refuser de signer</button>
-      </modal-button>
-    <% end %>
-    <% if lz_can_delegate %>
-      <modal-button data-target="<%= delegate_modal_id %>">
-        <button type="button" id="delegate_button" class="lz-quiet"><%= t(:delegate) %></button>
-      </modal-button>
-    <% end %>
-  </div>
-  <div class="lz-bar-end">
-    <span id="lz_count" class="lz-count" aria-live="polite" data-initial="<%= lz_remaining %>"><%= lz_remaining == 1 ? '1 champ à compléter' : (lz_remaining.zero? ? 'Tout est rempli' : "#{lz_remaining} champs à compléter") %></span>
-    <span id="complete_button_container" class="lz-complete contents"></span>
-    <span id="lz_cta_slot" class="lz-cta-slot" aria-hidden="true"></span>
-  </div>
-</div>
-<div class="lz-dock">
-  <div class="lz-dock-inner">
-    <%= render 'submit_form/submission_form', attachments_index: @attachments_index, submitter: @submitter, prefill_signature: @prefill_signature, prefill_initials: @prefill_initials, current_user_data: @current_user_data, configs: @form_configs, dry_run: local_assigns[:dry_run], expand: local_assigns.fetch(:expand, false), scroll_padding: local_assigns.fetch(:scroll_padding, turbo_native_app? ? '-80px' : '-140px'), schema: %>
+<div id="lz_bar" class="lz-bar" role="region" aria-label="Signature">
+  <div class="lz-bar-inner">
+    <div class="lz-bar-start">
+      <% if lz_can_decline %>
+        <modal-button data-target="<%= decline_modal_id %>">
+          <button type="button" id="decline_button" class="lz-btn lz-btn-quiet">Refuser de signer</button>
+        </modal-button>
+      <% end %>
+      <% if lz_can_delegate %>
+        <modal-button data-target="<%= delegate_modal_id %>">
+          <button type="button" id="delegate_button" class="lz-btn lz-btn-quiet">Transmettre à quelqu'un d'autre</button>
+        </modal-button>
+      <% end %>
+    </div>
+    <div class="lz-bar-end">
+      <span id="lz_count" class="lz-count" aria-live="polite"><%= lz_remaining == 1 ? '1 champ à compléter' : (lz_remaining.zero? ? 'Tout est rempli' : "#{lz_remaining} champs à compléter") %></span>
+      <span id="lz_cta" class="lz-cta"></span>
+    </div>
   </div>
 </div>
+<%= render 'submit_form/submission_form', attachments_index: @attachments_index, submitter: @submitter, prefill_signature: @prefill_signature, prefill_initials: @prefill_initials, current_user_data: @current_user_data, configs: @form_configs, dry_run: local_assigns[:dry_run], expand: local_assigns.fetch(:expand, false), scroll_padding: local_assigns.fetch(:scroll_padding, turbo_native_app? ? '-80px' : '-140px'), schema: %>
 <% if lz_can_decline %>
-  <%= render 'shared/html_modal', title: 'Refuser de signer', uuid: decline_modal_id do %>
-    <%= render 'submit_form/decline_form', submitter: @submitter %>
-  <% end %>
+  <dialog id="<%= decline_modal_id %>" class="lz-dialog" inert aria-labelledby="<%= decline_modal_id %>-title">
+    <div class="lz-dialog-box">
+      <header class="lz-dialog-head">
+        <h2 id="<%= decline_modal_id %>-title" class="lz-dialog-title">Refuser de signer</h2>
+        <form method="dialog"><button class="lz-close" aria-label="Fermer"><%= svg_icon('x', class: 'lz-close-icon') %></button></form>
+      </header>
+      <p class="lz-text lz-dialog-text">Dites à <%= lz_sender || "l'expéditeur" %> pourquoi vous ne signez pas « <%= lz_title %> ».</p>
+      <%= render 'submit_form/decline_form', submitter: @submitter %>
+    </div>
+    <form method="dialog" class="lz-dialog-backdrop"><button aria-label="Fermer" tabindex="-1"></button></form>
+  </dialog>
 <% end %>
 <% if lz_can_delegate %>
-  <%= render 'shared/html_modal', title: t(:delegate), uuid: delegate_modal_id do %>
-    <%= render 'submit_form/delegate_form', submitter: @submitter %>
-  <% end %>
+  <dialog id="<%= delegate_modal_id %>" class="lz-dialog" inert aria-labelledby="<%= delegate_modal_id %>-title">
+    <div class="lz-dialog-box">
+      <header class="lz-dialog-head">
+        <h2 id="<%= delegate_modal_id %>-title" class="lz-dialog-title">Transmettre à quelqu'un d'autre</h2>
+        <form method="dialog"><button class="lz-close" aria-label="Fermer"><%= svg_icon('x', class: 'lz-close-icon') %></button></form>
+      </header>
+      <%= render 'submit_form/delegate_form', submitter: @submitter %>
+    </div>
+    <form method="dialog" class="lz-dialog-backdrop"><button aria-label="Fermer" tabindex="-1"></button></form>
+  </dialog>
 <% end %>
 <%= render 'scripts/autosize_field' %>
-<script src="/lizont/parcours.js?v=1" defer></script>
+<script src="/lizont/parcours.js?v=2" defer></script>

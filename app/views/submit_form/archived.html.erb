@@ -1,5 +1,8 @@
-<%# Lizont (#1007) : « document retiré » (remplace submit_form/archived de DocuSeal 3.4.1). %>
-<%= render 'lizont/status', account: @submitter.account,
-           title: 'Document retiré',
+<%# Lizont (#1007, #1010) : la demande annulée (remplace submit_form/archived de DocuSeal 3.4.1). %>
+<% lz_sender = LizontPage.sender_name(@submitter.submission, @submitter) %>
+<%= render 'lizont/status', account: @submitter.account, state: 'closed',
+           status: 'Demande annulée',
+           title: 'Ce document n’est plus à signer',
            document: LizontPage.document_name(@submitter.submission),
-           message: "#{LizontPage.sender_name(@submitter.submission, @submitter) || "L'expéditeur"} a retiré ce document : il n'y a plus rien à signer." %>
+           message: "#{lz_sender || "L'expéditeur"} a annulé la demande de signature. Vous n'avez plus rien à faire.",
+           facts: [['De la part de', lz_sender]] %>

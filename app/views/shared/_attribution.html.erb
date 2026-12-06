@@ -1,9 +1,15 @@
-<%# Lizont (#1005) : le pied des pages du signataire. La mention d'origine de DocuSeal (shared/powered_by, inchangée)
-    RESTE, en petit : LICENSE_ADDITIONAL_TERMS de DocuSeal, au titre de la section 7(b) de l'AGPL v3, exige que
-    « a covered work must retain the original DocuSeal attribution in interactive user interfaces ». Ne pas la retirer. %>
-<footer class="lizont-footer">
-  <p class="lizont-footer-main">Chaque étape est horodatée et jointe au document signé.</p>
-  <div class="lizont-footer-attribution">
-    <%= render 'shared/powered_by', with_counter: local_assigns[:with_counter], link_path: local_assigns[:link_path] %>
-  </div>
+<%# Lizont (#1005, #1010) : le pied des pages du signataire, une ligne discrète. Deux mentions OBLIGATOIRES :
+    - DocuSeal : LICENSE_ADDITIONAL_TERMS, au titre de la section 7(b) de l'AGPL v3, exige de garder la mention
+      d'origine de DocuSeal (son nom et son lien) dans l'interface ; ne pas la retirer ;
+    - Sources (#1013, AGPL v3 section 13, choix de Kevin du 06/12) : nos retouches de DocuSeal sont publiques.
+    La mention de DocuSeal garde SON texte d'origine (shared/_powered_by de la 3.4.1 : « powered_by », le lien,
+    « - », « open_source_documents_software », traduits par ses propres clés) : la raccourcir ne la « garde » plus.
+    Nos « · Sources » viennent après. %>
+<footer class="lz-foot">
+  <% if local_assigns[:note] %><p class="lz-foot-note"><%= local_assigns[:note] %></p><% end %>
+  <p class="lz-foot-line">
+    <span><%= t('powered_by', locale: :fr) %> <a href="<%= Docuseal::PRODUCT_URL %><%= local_assigns[:link_path] %>" target="_blank" rel="noopener noreferrer"><%= Docuseal.product_name %></a> - <%= t('open_source_documents_software', locale: :fr) %></span>
+    <span class="lz-foot-dot" aria-hidden="true">·</span>
+    <a href="https://github.com/kevinluwesi3-pixel/lizont-signature" target="_blank" rel="noopener noreferrer">Sources</a>
+  </p>
 </footer>

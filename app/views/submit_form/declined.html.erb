@@ -1,8 +1,11 @@
-<%# Lizont (#1007) : « Votre refus a été enregistré » (remplace submit_form/declined de DocuSeal 3.4.1). Elle ne dit
-    que ce qui est vrai : Lizont voit le refus et relit le motif donné (sans lien, une ligne), qu'il écrit dans le fil
-    de la tâche de l'expéditeur comme texte d'un tiers, et cite dans l'accusé de réception au signataire. %>
+<%# Lizont (#1007, #1010) : « Vous avez refusé de signer » (remplace submit_form/declined de DocuSeal 3.4.1), avec le
+    motif donné, relu dans le journal de DocuSeal (évènement decline_form). Elle ne dit que ce qui est vrai : Lizont voit
+    le refus et son motif, l'écrit dans la tâche de l'expéditeur et le cite dans l'accusé de réception. %>
 <% lz_sender = LizontPage.sender_name(@submitter.submission, @submitter) %>
-<%= render 'lizont/status', account: @submitter.account,
-           title: 'Votre refus a été enregistré',
+<%= render 'lizont/status', account: @submitter.account, state: 'declined',
+           status: "Refusé le #{LizontPage.fr_date(@submitter.declined_at, @submitter.account.timezone)}",
+           title: 'Vous avez refusé de signer',
            document: LizontPage.document_name(@submitter.submission),
-           message: "Refusé le #{LizontPage.fr_date(@submitter.declined_at, @submitter.account.timezone)}. #{lz_sender || "L'expéditeur"} le verra dans Lizont. Vous n'avez plus rien à faire." %>
+           message: "#{lz_sender || "L'expéditeur"} est prévenu, avec votre motif. Vous n'avez plus rien à faire.",
+           quote: LizontPage.decline_reason(@submitter),
+           facts: [['Signataire', @submitter.name.presence || @submitter.email], ['De la part de', lz_sender]] %>

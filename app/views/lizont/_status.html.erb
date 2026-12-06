@@ -1,21 +1,34 @@
-<%# Lizont (#1007) : le gabarit des pages d'état du signataire (signé, refusé, expiré, en attente, retiré), sur le
-    modèle des fins de parcours de Yousign : la fleur et le nom du document en haut, au centre, puis une carte blanche
-    avec le titre, la phrase d'état et, au besoin, le bouton et la note. Aucun pictogramme.
-    Locaux : title, document, message, account ; facultatifs : lead (la phrase en gras sous le titre), actions. %>
-<div class="lz-state">
-  <header class="lz-state-head">
+<%# Lizont (#1007, #1010) : le gabarit des pages d'état du signataire (signé, déjà signé, refusé, annulé, expiré, pas
+    encore son tour), dans le langage des e-mails validés du 05/12 : une carte blanche sur un gris très clair, la fleur
+    en haut à gauche, une ligne d'état (un point de couleur puis le texte, la grammaire de statut du kit), un titre net,
+    la phrase d'état, au besoin les faits, une action et une note ; le pied hors de la carte.
+    Locaux : title, document, message, state (done | declined | closed | waiting) ; facultatifs : status (le texte de la
+    ligne d'état), facts ([[libellé, valeur]]), quote (le motif cité), actions, note. Aucune donnée en HTML brut. %>
+<div class="lz-page lz-page-state">
+  <main class="lz-card lz-state" aria-labelledby="lizont_status_title">
     <%= render 'lizont/brand' %>
-    <p class="lz-state-doc" dir="auto"><%= document %></p>
-  </header>
-  <section class="lz-state-card" aria-labelledby="lizont_status_title">
-    <h1 id="lizont_status_title" class="lz-state-title"><%= title %></h1>
-    <% if local_assigns[:lead].present? %>
-      <p class="lz-state-lead"><%= lead %></p>
+    <% if local_assigns[:status].present? %>
+      <p class="lz-status lz-status-<%= local_assigns[:state] || 'done' %>"><span class="lz-status-dot" aria-hidden="true"></span><%= status %></p>
     <% end %>
-    <p class="lz-state-message"><%= message %></p>
+    <h1 id="lizont_status_title" class="lz-title"><%= title %></h1>
+    <p class="lz-text"><%= message %></p>
+    <% if local_assigns[:quote].present? %>
+      <blockquote class="lz-quote" dir="auto"><%= quote %></blockquote>
+    <% end %>
+    <div class="lz-rule" role="presentation"></div>
+    <dl class="lz-facts">
+      <div class="lz-fact"><dt>Document</dt><dd dir="auto"><%= document %></dd></div>
+      <% Array(local_assigns[:facts]).each do |(k, v)| %>
+        <% next if v.blank? %>
+        <div class="lz-fact"><dt><%= k %></dt><dd dir="auto"><%= v %></dd></div>
+      <% end %>
+    </dl>
     <% if local_assigns[:actions].present? %>
-      <div class="lz-state-actions"><%= actions %></div>
+      <div class="lz-actions"><%= actions %></div>
     <% end %>
-  </section>
+    <% if local_assigns[:note].present? %>
+      <p class="lz-small"><%= note %></p>
+    <% end %>
+  </main>
   <%= render 'shared/attribution', link_path: '/start', account: local_assigns[:account] %>
 </div>

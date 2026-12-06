@@ -27,10 +27,6 @@ module LizontPage
     nil
   end
 
-  def initials(name)
-    name.to_s.split(/[\s-]+/).reject(&:empty?).first(2).map { |w| w[0] }.join.upcase.presence || 'L'
-  end
-
   def page_count(submission)
     submission.schema_documents.sum do |doc|
       doc.metadata.dig('pdf', 'number_of_pages').to_i.nonzero? || doc.preview_images.size
@@ -103,14 +99,19 @@ module LizontPage
     own_fields(submitter).count { |f| f['required'] == true && submitter.values[f['uuid']].blank? }
   end
 
-  # Les étapes de la colonne : Document (les champs à remplir) puis Signature (signature, paraphe).
-  def steps(submitter)
-    fields = own_fields(submitter)
-    list = []
-    list << { key: 'document', label: 'Document' } if fields.any? { |f| !SIGN_TYPES.include?(f['type']) }
-    list << { key: 'signature', label: 'Signature' } if fields.any? { |f| SIGN_TYPES.include?(f['type']) }
-    list << { key: 'document', label: 'Document' } if list.empty?
-    list
+  # #1010 : le motif d'un refus, relu dans le journal de DocuSeal (évènement decline_form). Une ligne, 2 000 caractères
+  # au plus ; rien = nil (la page se tait). Affiché comme texte, jamais en HTML.
+  def decline_reason(submitter)
+    event = submitter.submission_events.where(event_type: 'decline_form').order(:id).last
+    reason = event&.data.to_h['reason'].to_s.squish
+    reason.presence&.slice(0, 2000)
+  rescue StandardError
+    nil
+  end
+
+  # #1010 : le titre de l'arrivée, le même que celui de l'e-mail d'invitation : « X vous invite à signer « Document » ».
+  def invite_title(sender, title)
+    sender ? "#{sender} vous invite à signer « #{title} »" : "Vous êtes invité à signer « #{title} »"
   end
 
   # La signature écrite d'après le nom (comme Yousign) : seulement si chaque champ de signature accepte une signature

@@ -5,6 +5,23 @@
 #     variables LIZONT_API_TOKEN et LIZONT_WEBHOOK_URL (rien n'est écrit si elles manquent).
 # Railway construit ce dossier (racine du service : infra/docuseal). Monter de version = changer la balise ci-dessous,
 # jamais « latest » (une base migrée ne redescend pas).
+# #1010 (page du signataire refaite, 06/12) : le formulaire de signature est un composant Vue COMPILÉ dans l'image
+# (public/packs). Pour changer sa structure (fenêtre de signature, panneau du bas), on recompile les sources 3.4.1 avec
+# nos versions des composants de src/ (liste exacte = ce dossier, publiée dans lizont-signature), puis on ne recopie
+# QUE les paquets compilés dans l'image officielle : le moteur Ruby (soumission, champs, validation, audit) ne change pas.
+FROM ruby:4.0.10-alpine AS packs
+ENV RAILS_ENV=production NODE_ENV=production
+WORKDIR /app
+RUN apk add --no-cache nodejs yarn git build-base wget && gem install shakapacker -v 9.7.0
+RUN wget -q -O /tmp/ds.tar.gz https://github.com/docusealco/docuseal/archive/refs/tags/3.4.1.tar.gz && \
+    echo "5b1341fb71a8ad0b0f29df3a60f8b9c9ec893cd283e1ad5b3495ec46c766d4a7  /tmp/ds.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/ds.tar.gz -C /app --strip-components=1 && rm /tmp/ds.tar.gz
+RUN yarn install --frozen-lockfile --network-timeout 1000000
+COPY src/ /app/
+# Nos vues aussi : Tailwind y lit les classes à garder dans le paquet compilé.
+COPY app/views/ /app/app/views/
+RUN echo "gem 'shakapacker'" > Gemfile && ./bin/shakapacker
+
 FROM docuseal/docuseal:3.4.1
 
 # DATABASE_URL vient de Railway à l'exécution (variable du service, liée à Postgres) : rien de figé dans l'image.
@@ -29,7 +46,14 @@ COPY app/views/submit_form/expired.html.erb /app/app/views/submit_form/expired.h
 COPY app/views/submit_form/declined.html.erb /app/app/views/submit_form/declined.html.erb
 COPY app/views/submit_form/awaiting.html.erb /app/app/views/submit_form/awaiting.html.erb
 COPY app/views/submit_form/archived.html.erb /app/app/views/submit_form/archived.html.erb
+COPY app/views/submit_form/_decline_form.html.erb /app/app/views/submit_form/_decline_form.html.erb
 COPY app/views/lizont/ /app/app/views/lizont/
 # #1007 : le parcours du signataire (arrivée, colonne des étapes, barre du bas) : public/lizont/parcours.js lit
 # l'état du formulaire de DocuSeal sans jamais l'écrire.
 COPY public/lizont/ /app/public/lizont/
+# #1010 : les paquets du formulaire recompilés (manifeste compris), à la place de ceux de l'image.
+RUN rm -rf /app/public/packs
+COPY --chown=docuseal:docuseal --from=packs /app/public/packs /app/public/packs
+# #1017 : la racine (/) pour qui n'est pas connecté : une page Lizont, sans lien vers la connexion d'administration.
+COPY app/views/pages/landing.html.erb /app/app/views/pages/landing.html.erb
+COPY config/initializers/zz_lizont_landing.rb /app/config/initializers/zz_lizont_landing.rb

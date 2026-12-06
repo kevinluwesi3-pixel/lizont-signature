@@ -1,0 +1,31 @@
+<%# Lizont (#1017) : la racine de signature.lizont.com pour qui n'est pas connecté. Remplace l'accueil anglais de
+    DocuSeal (copie de la 3.4.1 : app/views/pages/landing.html.erb, rendu par DashboardController#maybe_render_landing),
+    rendu SANS le gabarit de l'application (config/initializers/zz_lizont_landing.rb) : ni barre, ni lien vers la
+    connexion d'administration, qui reste à son adresse pour l'entretien. La mention d'origine de DocuSeal
+    (shared/powered_by, en français) reste : LICENSE_ADDITIONAL_TERMS, AGPL v3 section 7(b). À relire à chaque montée
+    de version. %>
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="color-scheme" content="light dark">
+    <title>Signature électronique Lizont</title>
+    <link rel="icon" href="/lizont/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/lizont/accueil.css?v=1">
+  </head>
+  <body class="lz-accueil">
+    <main class="lz-accueil-main">
+      <img class="lz-accueil-fleur" src="/lizont/fleur@3x.png" width="64" height="64" alt="">
+      <h1>Signature électronique Lizont</h1>
+      <p>Les documents à signer envoyés depuis Lizont s'ouvrent par le lien personnel reçu par e-mail.</p>
+      <p class="lz-accueil-quiet">Chaque étape est horodatée et jointe au document signé.</p>
+    </main>
+    <footer class="lz-accueil-foot">
+      <% I18n.with_locale(:fr) do %>
+        <%= render 'shared/powered_by' %>
+      <% end %>
+    </footer>
+  </body>
+</html>

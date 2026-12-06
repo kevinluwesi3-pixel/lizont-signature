@@ -1,7 +1,7 @@
-// Lizont (#1007) : le parcours du signataire autour du formulaire de DocuSeal (Vue compilé). Ce fichier LIT l'état du
-// formulaire pour tenir la colonne (étapes), la barre du bas (compte des champs) et les repères de marge ; il ne
-// change jamais une valeur ni une étape du formulaire. Sans accès à cet état (version de DocuSeal changée), la page
-// garde ce que le serveur a écrit et le formulaire marche comme avant.
+// Lizont (#1007, #1010) : le parcours du signataire autour du formulaire de DocuSeal. Ce fichier LIT l'état du
+// formulaire pour tenir le compte des champs de la barre du bas et les repères de marge ; il ne change jamais une
+// valeur ni une étape. L'action de la barre est posée par le formulaire lui-même (form.vue recompilé, #lz_cta).
+// Sans accès à cet état (version de DocuSeal changée), la page garde ce que le serveur a écrit.
 (function () {
   'use strict'
 
@@ -25,8 +25,6 @@
     if (button) button.addEventListener('click', start)
   }
 
-  var SIGN = { signature: true, initials: true }
-
   function empty (v) {
     return v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0)
   }
@@ -40,7 +38,6 @@
   }
 
   var count = document.getElementById('lz_count')
-  var steps = Array.prototype.slice.call(document.querySelectorAll('.lz-step'))
   var last = ''
 
   function countText (n) {
@@ -54,39 +51,24 @@
     var fields = [].concat.apply([], vm.stepFields)
     var values = vm.values || {}
     var remaining = 0
-    var docLeft = 0
-    var signLeft = 0
     fields.forEach(function (f) {
-      if (!f.required || !empty(values[f.uuid])) return
-      remaining += 1
-      if (SIGN[f.type]) signLeft += 1; else docLeft += 1
+      if (f.required && empty(values[f.uuid])) remaining += 1
     })
-    var current = vm.currentField
     var open = !!vm.isFormVisible && body.classList.contains('lz-started')
-    var on = current ? (SIGN[current.type] ? 'signature' : 'document') : ''
-    var state = [remaining, docLeft, signLeft, open, on, !!vm.isCompleted].join('|')
+    var state = [remaining, open].join('|')
     if (state === last) return
     last = state
     if (count) count.textContent = countText(remaining)
     body.classList.toggle('lz-form-open', open)
-    body.classList.toggle('lz-signing', open && on === 'signature')
-    steps.forEach(function (li) {
-      var k = li.getAttribute('data-step')
-      var done = vm.isCompleted || (k === 'document' ? docLeft === 0 : signLeft === 0)
-      li.classList.toggle('is-done', done)
-      li.classList.toggle('is-current', !done && (on === k || (!on && k === 'document')))
-      if (!done && on === k) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current')
-    })
   }
 
   // Les repères de marge : un point par champ de CE signataire, à sa hauteur, à droite de la page. Plein tant qu'il
-  // reste à remplir, cerclé quand il est rempli. Lus sur les cadres que DocuSeal pose (role=button = à remplir par
-  // ce signataire ; bg-opacity-80 = vide et pas en cours).
+  // reste à remplir, cerclé quand il est rempli. Lus sur les classes que pose area.vue (lz-area-todo, -active, -done).
   function tickMarks () {
     var pages = document.querySelectorAll('page-container')
     for (var i = 0; i < pages.length; i++) {
       var page = pages[i]
-      var areas = page.querySelectorAll('.field-area[role="button"], .field-area.cursor-pointer')
+      var areas = page.querySelectorAll('.field-area.lz-area')
       var rail = page.querySelector(':scope > .lz-marks')
       if (!areas.length) { if (rail) rail.remove(); continue }
       if (!rail) {
@@ -101,7 +83,7 @@
       for (var j = 0; j < areas.length; j++) {
         var a = areas[j]
         var top = (a.offsetTop + a.offsetHeight / 2) / h * 100
-        var kind = a.classList.contains('field-area-active') ? 'active' : (a.classList.contains('bg-opacity-80') ? 'todo' : 'done')
+        var kind = a.classList.contains('lz-area-active') ? 'active' : (a.classList.contains('lz-area-done') ? 'done' : 'todo')
         rows.push({ top: top, kind: kind, el: a })
         sig.push(top.toFixed(1) + kind)
       }
@@ -119,20 +101,9 @@
     }
   }
 
-  // Le bouton du formulaire (« Commencer maintenant », « Continuer »…) est posé à droite de la barre par la feuille de
-  // style ; sa largeur réserve la place à côté du compte.
-  function tickCta () {
-    var cta = document.getElementById('expand_form_button')
-    var slot = document.getElementById('lz_cta_slot')
-    if (!slot) return
-    var w = cta && cta.getClientRects().length ? cta.getBoundingClientRect().width : 0
-    slot.style.width = w ? Math.ceil(w + 8) + 'px' : '0px'
-  }
-
   function tick () {
     try { tickForm() } catch (e) {}
     try { tickMarks() } catch (e) {}
-    try { tickCta() } catch (e) {}
   }
 
   setInterval(tick, 250)

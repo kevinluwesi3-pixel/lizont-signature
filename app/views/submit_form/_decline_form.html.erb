@@ -1,0 +1,16 @@
+<%# Lizont (#1010) : le formulaire « Refuser de signer » (remplace submit_form/_decline_form de DocuSeal 3.4.1) : même
+    adresse, même champ reason, même toggle-submit ; des mots en français et la mise en page de Lizont. %>
+<%= form_for '', url: submit_form_decline_index_path(submitter.slug), method: :post, html: { class: 'lz-decline' } do |f| %>
+  <label class="lz-field-label" for="reason">Motif du refus</label>
+  <%= f.text_area :reason, required: true, class: 'lz-input lz-textarea', dir: 'auto', placeholder: 'Par exemple : le montant ne correspond pas à notre accord.', rows: '5', maxlength: 2000 %>
+  <p class="lz-small lz-decline-note">Votre motif sera transmis à l'expéditeur. Après un refus, ce lien ne permet plus de signer.</p>
+  <%# « Annuler » sans script : DocuSeal interdit tout script écrit dans la page (CSP script-src 'self' + nonce), un
+      onclick ne ferait rien. Le bouton appartient (attribut form) au petit formulaire method="dialog" ci-dessous, hors du
+      formulaire du refus : il ferme la fenêtre comme la croix, sans soumettre le refus et sans que toggle-submit (qui
+      désactive le premier bouton submit QU'IL contient) ne touche au bouton « Refuser de signer ». %>
+  <div class="lz-dialog-actions">
+    <button type="submit" form="lz-decline-cancel-<%= submitter.slug %>" class="lz-btn lz-btn-secondary">Annuler</button>
+    <toggle-submit dir="auto" class="lz-dialog-submit"><%= f.button 'Refuser de signer', class: 'lz-btn lz-btn-danger' %></toggle-submit>
+  </div>
+<% end %>
+<form method="dialog" id="lz-decline-cancel-<%= submitter.slug %>" hidden></form>

@@ -1,34 +1,42 @@
-<%# Lizont (#1007) : « Signature finalisée » (remplace submit_form/completed de DocuSeal 3.4.1), comme la fin du
-    parcours de Yousign. Le bouton est l'élément download-button de DocuSeal, même adresse et même règle (30 minutes
-    après la signature, ou l'administrateur connecté). Ni « m'envoyer une copie » ni « soumettre à nouveau » : Lizont
-    envoie lui-même l'exemplaire signé par e-mail. %>
+<%# Lizont (#1007, #1010) : la fin du parcours (remplace submit_form/completed de DocuSeal 3.4.1). Juste après la
+    signature : « C'est signé », le bouton Télécharger (l'élément download-button de DocuSeal, même adresse, même règle :
+    30 minutes après la signature, ou l'administrateur connecté) et ce qui va se passer. Le même lien rouvert plus tard :
+    « Vous avez déjà signé », sans bouton (la copie est partie par e-mail). Ni « m'envoyer une copie » ni « soumettre à
+    nouveau » : Lizont envoie lui-même l'exemplaire signé. %>
 <% submission = @submitter.submission %>
+<% zone = @submitter.account.timezone %>
 <% completed_at = @submitter.completed_at || submission.completed_at %>
 <% signed = @submitter.with_signature_fields? %>
-<% can_download = completed_at > 30.minutes.ago || (current_user && current_user.account.submitters.exists?(id: @submitter.id)) %>
+<% fresh = completed_at > 30.minutes.ago %>
+<% can_download = fresh || (current_user && current_user.account.submitters.exists?(id: @submitter.id)) %>
 <% first = LizontPage.first_name(@submitter) %>
+<% sender = LizontPage.sender_name(submission, @submitter) %>
 <% others = submission.submitters.count { |s| s.id != @submitter.id && s.completed_at.nil? && s.declined_at.nil? } %>
+<% next_step = if others == 1
+                 "Le document attend encore la signature d'une autre personne. Dès que tout le monde aura signé, vous recevrez votre exemplaire par e-mail."
+               elsif others > 1
+                 "Le document attend encore la signature de #{others} autres personnes. Dès que tout le monde aura signé, vous recevrez votre exemplaire par e-mail."
+               elsif fresh
+                 "Votre exemplaire signé vous est envoyé par e-mail#{sender ? ", et #{sender} est prévenu" : ''}."
+               else
+                 'Votre exemplaire signé vous a été envoyé par e-mail.'
+               end %>
 <% actions = capture do %>
   <% if can_download %>
-    <download-button role="button" tabindex="0" aria-label="Télécharger le document signé" data-src="<%= submit_form_documents_path(@submitter.slug) %>" class="lizont-ink-button">
-      <span class="lizont-ink-button-inner" data-target="download-button.defaultButton">
-        <span>Télécharger le document</span>
-      </span>
-      <span class="lizont-ink-button-inner hidden" data-target="download-button.loadingButton">
-        <%= svg_icon('loader', class: 'w-5 h-5 animate-spin') %>
+    <download-button role="button" tabindex="0" aria-label="Télécharger le document signé" data-src="<%= submit_form_documents_path(@submitter.slug) %>" class="lz-btn lz-btn-primary">
+      <span class="lz-btn-inner" data-target="download-button.defaultButton">Télécharger ma copie</span>
+      <span class="lz-btn-inner hidden" data-target="download-button.loadingButton">
+        <%= svg_icon('loader', class: 'lz-spin') %>
         <span>Téléchargement…</span>
       </span>
     </download-button>
   <% end %>
-  <p class="lz-state-note">Votre exemplaire vous est aussi envoyé par e‑mail.</p>
 <% end %>
-<%= render 'lizont/status', account: @submitter.account,
-           title: signed ? 'Signature finalisée' : 'Document complété',
+<%= render 'lizont/status', account: @submitter.account, state: 'done',
+           status: "#{signed ? 'Signé' : 'Complété'} le #{LizontPage.fr_date(completed_at, zone)}",
+           title: fresh ? (signed ? "C'est signé" : "C'est envoyé") : "Vous avez déjà #{signed ? 'signé' : 'complété'} ce document",
            document: LizontPage.document_name(submission),
-           lead: "#{first ? "#{first}, votre" : 'Votre'} #{signed ? 'signature a bien été prise en compte' : 'réponse a bien été prise en compte'}.",
-           message: [
-             "#{signed ? 'Signé' : 'Complété'} le #{LizontPage.fr_date(completed_at, @submitter.account.timezone)}.",
-             (others == 1 ? "Le document attend encore la signature d'une autre personne." : nil),
-             (others > 1 ? "Le document attend encore la signature de #{others} autres personnes." : nil)
-           ].compact.join(' '),
-           actions: %>
+           message: fresh ? "#{first ? "Merci #{first}, votre" : 'Merci, votre'} #{signed ? 'signature a bien été enregistrée' : 'réponse a bien été enregistrée'}. #{next_step}" : "Il n'y a plus rien à faire de votre côté. #{next_step}",
+           facts: [['Signataire', @submitter.name.presence || @submitter.email], ['De la part de', sender]],
+           actions: (actions if can_download),
+           note: 'Chaque étape (heure, adresse IP, appareil) est enregistrée et jointe au document signé.' %>

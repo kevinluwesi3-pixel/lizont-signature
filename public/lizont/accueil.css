@@ -1,0 +1,59 @@
+/* Lizont (#1017) : la page d'accueil de signature.lizont.com. Mêmes jetons que les pages du signataire
+   (signature.css) : gris neutre très clair, surfaces blanches, encre grise, le violet de la fleur. Clair et sombre. */
+:root {
+  --lz-page: #F6F6F8;
+  --lz-ink: #1D1C22;
+  --lz-body: #3F3D47;
+  --lz-muted: #6E6B78;
+  --lz-faint: #8E8B98;
+  --lz-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lz-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lz-page: #0F0E13;
+    --lz-ink: #EEEDF4;
+    --lz-body: #CFCDD9;
+    --lz-muted: #A09DB2;
+    --lz-faint: #75728A;
+  }
+}
+html, body { margin: 0; background: var(--lz-page); }
+.lz-accueil {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--lz-font);
+  color: var(--lz-body);
+  -webkit-font-smoothing: antialiased;
+}
+.lz-accueil-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 24px;
+  max-width: 520px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.lz-accueil-fleur { width: 64px; height: 64px; margin-bottom: 24px; }
+.lz-accueil h1 {
+  margin: 0 0 12px;
+  font-family: var(--lz-display);
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--lz-ink);
+}
+.lz-accueil-main p { margin: 0 0 8px; font-size: 16px; line-height: 1.55; }
+.lz-accueil-main .lz-accueil-quiet { color: var(--lz-muted); font-size: 14px; }
+.lz-accueil-foot { padding: 24px 16px 28px; font-size: 12.5px; color: var(--lz-faint); text-align: center; }
+.lz-accueil-foot a { color: inherit; }
+@media (max-width: 480px) {
+  .lz-accueil h1 { font-size: 24px; }
+}
