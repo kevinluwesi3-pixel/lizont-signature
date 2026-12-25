@@ -1,0 +1,47 @@
+<%# Lizont (#1218) : « Vérifions que c'est vous » (remplace submit_form/email_2fa de DocuSeal 3.4.1). Un signataire
+    « Renforcé » reçoit un code à six chiffres par e-mail avant de voir le document ; le code est envoyé et jugé par
+    Lizont (LizontIdentityController). D'abord un bouton (jamais d'envoi à l'ouverture : les relais de messagerie ouvrent
+    les liens tout seuls), puis le champ du code. `lz` et `n` de l'adresse = l'état et un nombre, rien de personnel. %>
+<% lz_sender = LizontPage.sender_name(@submitter.submission, @submitter) %>
+<% lz_doc = LizontPage.document_name(@submitter.submission) %>
+<% lz_mail = TextUtils.mask_email(@submitter.email.to_s, 2) %>
+<% lz = params[:lz].to_s %>
+<% lz_n = params[:n].to_s[/\A\d{1,2}\z/]&.to_i %>
+<% asked = %w[sent wrong expired tries wait].include?(lz) %>
+<% lz_lead = case lz
+   when 'sent' then "Saisissez le code à 6 chiffres envoyé à #{lz_mail}. Il vaut 10 minutes."
+   when 'wrong' then lz_n.to_i.positive? ? "Ce code ne correspond pas. Il vous reste #{lz_n} essai#{'s' if lz_n.to_i > 1}." : 'Ce code ne correspond pas.'
+   when 'expired' then "Ce code n'est plus valable. Demandez-en un nouveau."
+   when 'tries' then "Trop d'essais avec ce code. Demandez-en un nouveau."
+   when 'wait' then "Un code vient de partir à #{lz_mail}. Vous pourrez en demander un autre dans #{lz_n || 30} s."
+   when 'limit' then 'Trop de codes demandés pour le moment. Réessayez dans une heure.'
+   when 'closed' then "Ce lien ne demande plus de code. Rechargez la page."
+   when 'error' then "Le code n'a pas pu partir. Réessayez dans un instant."
+   else "#{lz_sender || "L'expéditeur"} demande de confirmer votre identité avant d'ouvrir le document. Nous allons envoyer un code à #{lz_mail}."
+   end %>
+<% lz_actions = capture do %>
+  <% if asked %>
+    <%= form_with url: lizont_identity_check_path(@submitter.slug), method: :post, html: { class: 'lz-code-form', autocomplete: 'off' } do |f| %>
+      <label class="lz-field-label" for="lz_code">Code de vérification</label>
+      <%= f.text_field :code, id: 'lz_code', required: true, maxlength: 7, inputmode: 'numeric', pattern: '[0-9 ]{6,7}',
+                       autocomplete: 'one-time-code', autofocus: true, class: 'lz-input lz-input-lg lz-code-input',
+                       placeholder: '000000', 'aria-describedby': 'lizont_status_title' %>
+      <toggle-submit dir="auto" class="lz-code-submit"><%= f.button 'Vérifier et ouvrir le document', class: 'lz-btn lz-btn-primary' %></toggle-submit>
+    <% end %>
+    <%= form_with url: lizont_identity_code_path(@submitter.slug), method: :post, html: { class: 'lz-code-resend' } do |f| %>
+      <%= f.button 'Recevoir un nouveau code', class: 'lz-link' %>
+    <% end %>
+  <% else %>
+    <%= form_with url: lizont_identity_code_path(@submitter.slug), method: :post, html: { class: 'lz-code-form' } do |f| %>
+      <toggle-submit dir="auto" class="lz-code-submit"><%= f.button 'Recevoir le code par e-mail', class: 'lz-btn lz-btn-primary' %></toggle-submit>
+    <% end %>
+  <% end %>
+<% end %>
+<%= render 'lizont/status', account: @submitter.account, state: 'verify',
+           status: 'Vérification renforcée',
+           title: "Vérifions que c'est vous",
+           document: lz_doc,
+           message: lz_lead,
+           facts: [['De la part de', lz_sender], ['Code envoyé à', lz_mail]],
+           actions: lz_actions,
+           note: "Ce code protège votre document : sans lui, personne d'autre ne peut l'ouvrir, même avec ce lien. La vérification est inscrite au journal de preuves." %>

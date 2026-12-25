@@ -28,7 +28,15 @@
 <% lz_signer = @submitter.name.presence || @submitter.email.presence || @submitter.phone %>
 <% lz_remaining = LizontPage.remaining_count(@submitter) %>
 <% lz_can_decline = @form_configs[:with_decline] && !@submitter.viewer? %>
-<% lz_can_delegate = @form_configs[:with_delegate] && !@submitter.viewer? %>
+<%# #1222 : la délégation de Lizont (« Ce n'est pas moi qui signe ») remplace celle de DocuSeal : elle attend l'accord de
+    l'expéditeur et n'envoie rien elle-même. #1223 : un approbateur approuve (ou refuse), il ne signe pas. %>
+<% lz_approver = LizontPage.approver?(@submitter) %>
+<% lz_verb = lz_approver ? 'approuver' : 'signer' %>
+<% lz_delegation_pending = LizontPage.delegation_request(@submitter) %>
+<% lz_can_delegate = !@submitter.viewer? && LizontPage.delegation_on?(@submitter) && !lz_delegation_pending %>
+<% lz_copies = LizontPage.copies(@submitter) %>
+<%# #1229 : les autres membres de son groupe « un seul suffit » (cadres superposés) : leurs valeurs ne s'affichent jamais ici. %>
+<% lz_mates = LizontPage.group_mates(@submitter) %>
 <% lz_arrival = banner_html.nil? && !local_assigns[:dry_run] && @submitter.values.blank? %>
 <% lz_first_doc = schema.first && lz_submission.schema_documents.find { |a| a.uuid == schema.first['attachment_uuid'] } %>
 <% lz_thumb = nil %>
@@ -39,32 +47,71 @@
 <% lz_deadline = lz_submission.expire_at && LizontPage.fr_date(lz_submission.expire_at, @submitter.account.timezone) %>
 <% lz_ago = LizontPage.time_ago(@submitter.sent_at || lz_submission.created_at) %>
 <% if lz_arrival %>
-  <section id="lz_arrival" class="lz-page lz-arrival" aria-labelledby="lz_arrival_title" data-slug="<%= @submitter.slug %>">
-    <div class="lz-card">
-      <%= render 'lizont/brand' %>
-      <h1 id="lz_arrival_title" class="lz-title" dir="auto"><%= LizontPage.invite_title(lz_sender, lz_title) %></h1>
-      <p class="lz-text">Lisez le document, complétez les champs demandés puis signez en ligne. Aucun compte à créer.</p>
-      <div class="lz-doc-row">
-        <span class="lz-doc-thumb" aria-hidden="true">
-          <% if lz_thumb %><img src="<%= lz_thumb %>" alt=""><% end %>
+  <%# #1204 : l'arrivée sur la scène de Yousign (relevée le 23/12) : un bandeau clair qui dit qui invite, la carte du
+      document à cheval sur un fond profond, puis ce qui protège le signataire. Rien d'autre à lire avant « Lire et
+      signer ». Les autres signataires : leur NOM seul, jamais leur adresse. %>
+  <% lz_signers = LizontPage.signers(lz_submission, @submitter) %>
+  <% lz_sender_initials = LizontPage.initials(lz_sender) %>
+  <section id="lz_arrival" class="lz-arrival lz-stage" aria-labelledby="lz_arrival_title" data-slug="<%= @submitter.slug %>">
+    <header class="lz-stage-top">
+      <div class="lz-stage-bar"><%= render 'lizont/brand' %></div>
+      <div class="lz-stage-hero">
+        <span class="lz-stage-mark" aria-hidden="true">
+          <% if lz_sender_initials %><span class="lz-stage-initials"><%= lz_sender_initials %></span><% else %><img src="/lizont/fleur.svg" width="30" height="33" alt=""><% end %>
+          <span class="lz-stage-mark-pen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg></span>
         </span>
-        <span class="lz-doc-text">
-          <span class="lz-doc-name" dir="auto"><%= lz_title %></span>
-          <span class="lz-doc-meta"><%= ['PDF', lz_pages].compact.join(' · ') %><% if lz_remaining.positive? %> · <%= lz_remaining == 1 ? '1 champ à compléter' : "#{lz_remaining} champs à compléter" %><% end %></span>
-        </span>
+        <p class="lz-stage-eyebrow"><%= lz_sender ? "#{lz_sender} vous invite à #{lz_verb}" : "Vous êtes invité à #{lz_verb}" %></p>
+        <h1 id="lz_arrival_title" class="lz-stage-title" dir="auto"><%= lz_title %></h1>
+        <p class="lz-stage-sub"><%= ['1 document', lz_pages, (lz_ago && "envoyé #{lz_ago}")].compact.join(' · ') %></p>
       </div>
-      <dl class="lz-facts">
-        <div class="lz-fact"><dt>Signataire</dt><dd dir="auto"><%= lz_signer %></dd></div>
-        <% if lz_deadline %><div class="lz-fact"><dt>À signer avant le</dt><dd><%= lz_deadline %></dd></div><% end %>
-        <% if lz_ago %><div class="lz-fact"><dt>Envoyé</dt><dd><%= lz_ago %></dd></div><% end %>
-      </dl>
-      <div class="lz-actions">
-        <button type="button" id="lz_start" class="lz-btn lz-btn-primary">Lire et signer</button>
+    </header>
+    <main class="lz-stage-card lz-invite">
+      <div class="lz-invite-page" aria-hidden="true">
+        <span class="lz-invite-sheet"><% if lz_thumb %><img src="<%= lz_thumb %>" alt=""><% end %></span>
       </div>
-      <div class="lz-rule" role="presentation"></div>
-      <p class="lz-small">Ce lien vous est personnel : ne le transférez pas. Chaque étape (heure, adresse IP, appareil) est enregistrée et jointe au document signé.</p>
-    </div>
-    <%= render 'shared/attribution', link_path: '/start', account: @submitter.account %>
+      <div class="lz-invite-body">
+        <p class="lz-eyebrow">À <%= lz_verb %></p>
+        <%# Le titre est déjà en haut : la carte dit le FICHIER, comme Yousign (« essai-signature-lizont.pdf »). %>
+        <% lz_file = lz_first_doc&.filename&.to_s.presence %>
+        <p class="lz-invite-name" dir="auto"><%= lz_file || lz_title %></p>
+        <p class="lz-invite-meta"><%= ['PDF', lz_pages].compact.join(' · ') %><% if lz_remaining.positive? %> · <%= lz_remaining == 1 ? '1 champ à compléter' : "#{lz_remaining} champs à compléter" %><% end %></p>
+        <% if lz_deadline %>
+          <p class="lz-invite-due"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>À <%= lz_verb %> avant le <%= lz_deadline %></p>
+        <% end %>
+        <% if lz_signers.size > 1 %>
+          <ol class="lz-signers" aria-label="Signataires">
+            <% lz_signers.each do |sg| %>
+              <li class="lz-signer lz-signer-<%= sg[:state] %>">
+                <span class="lz-signer-avatar" aria-hidden="true"><%= sg[:initials] %></span>
+                <span class="lz-signer-name" dir="auto"><%= sg[:state] == :you ? "#{sg[:name]} (vous)" : sg[:name] %><% if sg[:approver] %><span class="lz-signer-role"> · approbation</span><% end %></span>
+                <span class="lz-signer-state"><%= { you: 'À vous', signed: (sg[:approver] ? 'A approuvé' : 'A signé'), declined: 'A refusé', waiting: 'En attente', withdrawn: 'Plus requis' }[sg[:state]] %></span>
+              </li>
+            <% end %>
+          </ol>
+          <% if LizontPage.group(@submitter) == 'one' %><p class="lz-invite-who">Une seule signature de votre groupe suffit.</p><% end %>
+        <% else %>
+          <p class="lz-invite-who">Vous <%= lz_approver ? 'approuvez' : 'signez' %> en tant que <strong dir="auto"><%= lz_signer %></strong></p>
+        <% end %>
+        <%# #1223 : les destinataires en copie, par leur nom : ils recevront le document signé, sans rien faire. %>
+        <% if lz_copies.any? %><p class="lz-invite-who">En copie : <%= lz_copies.join(', ') %></p><% end %>
+        <div class="lz-invite-actions">
+          <button type="button" id="lz_start" class="lz-btn lz-btn-primary lz-btn-lg">
+            <span>Lire et <%= lz_verb %></span>
+            <svg class="lz-btn-trail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></svg>
+          </button>
+          <span class="lz-invite-hint">Aucun compte à créer · environ une minute</span>
+        </div>
+      </div>
+    </main>
+    <footer class="lz-stage-foot">
+      <ul class="lz-assure">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>Signature électronique valable</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Horodatée et scellée</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="m9 15 2 2 4-4" /></svg>Journal de preuves joint</li>
+      </ul>
+      <p class="lz-stage-note">Ce lien vous est personnel : ne le transférez pas. Chaque étape (heure, adresse IP, appareil) est enregistrée et jointe au document signé.</p>
+      <%= render 'shared/attribution', link_path: '/start', account: @submitter.account %>
+    </footer>
   </section>
 <% end %>
 <div class="lz-reader">
@@ -83,13 +130,76 @@
       <% if lz_sender %><p class="lz-side-line">De la part de <%= lz_sender %></p><% end %>
       <% if lz_deadline %><p class="lz-side-line">À signer avant le <%= lz_deadline %></p><% end %>
     </div>
-    <div class="lz-side-block">
-      <p class="lz-eyebrow">Vous signez en tant que</p>
-      <p class="lz-side-signer" dir="auto"><%= lz_signer %></p>
-      <% if @submitter.email.present? && @submitter.name.present? %><p class="lz-side-line" dir="auto"><%= @submitter.email %></p><% end %>
+    <div class="lz-side-block lz-side-who">
+      <p class="lz-eyebrow">Vous <%= lz_approver ? 'approuvez' : 'signez' %> en tant que</p>
+      <div class="lz-side-person">
+        <span class="lz-signer-avatar" aria-hidden="true"><%= LizontPage.initials(lz_signer) || '?' %></span>
+        <span class="lz-side-person-text">
+          <span class="lz-side-signer" dir="auto"><%= lz_signer %></span>
+          <% if @submitter.email.present? && @submitter.name.present? %><span class="lz-side-line" dir="auto"><%= @submitter.email %></span><% end %>
+        </span>
+      </div>
     </div>
+    <%# #1222 : une délégation demandée attend l'expéditeur ; refusée, la page le dit (le signataire peut toujours signer). %>
+    <% if lz_delegation_pending %>
+      <div class="lz-side-block lz-side-delegation" role="status">
+        <p class="lz-eyebrow">Délégation demandée</p>
+        <p class="lz-side-line" dir="auto"><%= lz_sender || "L'expéditeur" %> doit accepter que <%= lz_delegation_pending['name'] %> <%= lz_verb %> à votre place. Rien n'est envoyé avant son accord ; vous pouvez encore <%= lz_verb %> vous-même.</p>
+      </div>
+    <% elsif LizontPage.delegation_refused?(@submitter) && LizontPage.delegation_invalid?(@submitter) %>
+      <div class="lz-side-block lz-side-delegation" role="status">
+        <p class="lz-eyebrow">Délégation non retenue</p>
+        <p class="lz-side-line">La personne indiquée ne peut pas être retenue (elle participe déjà à ce document, ou son adresse n'est pas acceptée). Vous pouvez en indiquer une autre, ou <%= lz_verb %> vous-même.</p>
+      </div>
+    <% elsif LizontPage.delegation_refused?(@submitter) %>
+      <div class="lz-side-block lz-side-delegation" role="status">
+        <p class="lz-eyebrow">Délégation non retenue</p>
+        <p class="lz-side-line"><%= lz_sender || "L'expéditeur" %> souhaite que vous <%= lz_approver ? 'approuviez' : 'signiez' %> vous-même.</p>
+      </div>
+    <% elsif LizontPage.delegated?(@submitter) && !@submitter.viewer? %>
+      <div class="lz-side-block lz-side-delegation">
+        <p class="lz-eyebrow">Délégation</p>
+        <p class="lz-side-line">Ce document vous a été transmis. Si vous ne pouvez pas <%= lz_verb %>, adressez-vous directement à <%= lz_sender || "l'expéditeur" %>.</p>
+      </div>
+    <% elsif params[:lizont_delegation] == 'invalid' %>
+      <div class="lz-side-block lz-side-delegation" role="alert">
+        <p class="lz-eyebrow">Délégation non envoyée</p>
+        <p class="lz-side-line">Le nom ou l'adresse indiqués ne sont pas acceptés (un nom ne contient ni adresse ni lien ; l'adresse doit être celle d'une autre personne). Réessayez.</p>
+      </div>
+    <% end %>
+    <%# #1204 : les trois étapes, comme la colonne de Yousign ; parcours.js les tient à jour (lu, à remplir, signé). %>
+    <ol id="lz_steps" class="lz-steps" aria-label="Étapes">
+      <li class="lz-step" data-step="read"><span class="lz-step-dot" aria-hidden="true"></span><span class="lz-step-text"><span class="lz-step-name">Lire le document</span><span class="lz-step-note">Jusqu'à la dernière page</span></span></li>
+      <li class="lz-step" data-step="fill"><span class="lz-step-dot" aria-hidden="true"></span><span class="lz-step-text"><span class="lz-step-name">Compléter</span><span class="lz-step-note" data-note="fill">Les champs demandés</span></span></li>
+      <li class="lz-step" data-step="sign"><span class="lz-step-dot" aria-hidden="true"></span><span class="lz-step-text"><span class="lz-step-name">Signer</span><span class="lz-step-note">Une seule fois pour tous les cadres</span></span></li>
+    </ol>
+    <p class="lz-side-assure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>Horodatée, scellée, journal de preuves joint</p>
   </aside>
   <div id="scrollbox" class="lz-main">
+    <%# #1202 : la barre de lecture, comme un vrai lecteur de PDF (Yousign en a une) : zoom, page en cours sur le total
+        (public/lizont/parcours.js), et le PDF à télécharger (l'original tant que personne n'a signé, sinon la dernière
+        version signée : la règle de DocuSeal, submit_form_download). Elle reste en haut quand on fait défiler. %>
+    <div class="lz-tools" role="toolbar" aria-label="Lecture du document">
+      <span class="lz-tools-group">
+        <button type="button" class="lz-tool" data-lz-zoom="-1" aria-label="Réduire" title="Réduire">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+        </button>
+        <span id="lz_zoom" class="lz-tool-value" aria-live="polite">100 %</span>
+        <button type="button" class="lz-tool" data-lz-zoom="1" aria-label="Agrandir" title="Agrandir">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+        </button>
+      </span>
+      <span id="lz_page" class="lz-tools-page" aria-live="polite"><%= lz_pages || 'Page 1' %></span>
+      <% if @form_configs[:with_partial_download] %>
+      <download-button role="button" tabindex="0" class="lz-tool lz-tool-text" data-src="<%= submit_form_download_index_path(@submitter.slug) %>" aria-label="Télécharger le PDF" title="Télécharger le PDF">
+        <span class="lz-tool-inner" data-target="download-button.defaultButton">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg>
+          <span class="lz-tool-label">PDF</span>
+        </span>
+        <span class="lz-tool-inner hidden" data-target="download-button.loadingButton"><%= svg_icon('loader', class: 'lz-spin') %></span>
+      </download-button>
+      <% end %>
+    </div>
     <div class="lz-doc">
       <div id="sr_only_content"></div>
       <%= banner_html %>
@@ -110,14 +220,18 @@
                     <%= render 'submit_form/annotations', annots: %>
                   <% end %>
                   <% fields_index.dig(document.uuid, index)&.each do |(area, field)| %>
+                    <% next if lz_mates.include?(field['submitter_uuid']) %>
                     <% value = values[field['uuid']].presence || (field['readonly'] == true && field['default_value'].present? ? Submitters::SubmitValues.template_default_value_for_submitter(field['default_value'], @submitter.submission.submitters.find { |e| e.uuid == field['submitter_uuid'] }, with_time: false) : nil) %>
                     <% next if value.blank? %>
+                    <%# #1202 : une mention posée par le moteur (« Lu et approuvé, le {{date}} ») se lit déjà datée pendant la lecture. %>
+                    <% next if value.is_a?(String) && field['type'] != 'date' && value.include?('date}') && field['submitter_uuid'] != @submitter.uuid %>
+                    <% value = value.gsub(/\{\{?date\}\}?/, Time.current.in_time_zone(LizontMentionDate.zone(@submitter.account)).strftime('%d/%m/%Y')) if value.is_a?(String) && field['type'] != 'date' && value.include?('date}') %>
                     <% next if !field['readonly'] && field['submitter_uuid'] == @submitter.uuid %>
                     <% next if value == '{{date}}' && field['submitter_uuid'] != @submitter.uuid %>
                     <% next if field['conditions'].present? && values[field['uuid']].blank? && field['submitter_uuid'] != @submitter.uuid %>
                     <% next if field['conditions'].present? && field['submitter_uuid'] == @submitter.uuid %>
                     <% next if field.dig('preferences', 'formula').present? && field['submitter_uuid'] == @submitter.uuid %>
-                    <%= render 'submissions/value', page_width: width, page_height: height, font_scale:, area:, field:, attachments_index: @attachments_index, value: field.dig('preferences', 'mask').present? ? TextUtils.mask_value(value, field.dig('preferences', 'mask')) : value, locale: @submitter.account.locale, timezone: @submitter.account.timezone, submitter: submitters_index[field['submitter_uuid']], with_signature_id: @form_configs[:with_signature_id], with_submitter_timezone: @form_configs[:with_submitter_timezone], with_timestamp_seconds: @form_configs[:with_timestamp_seconds], with_signature_id_reason: @form_configs[:with_signature_id_reason], with_signature_id_completed_at: @form_configs[:with_signature_id_completed_at] %>
+                    <%= render 'submissions/value', page_width: width, page_height: height, font_scale:, area:, field:, attachments_index: @attachments_index, value: field.dig('preferences', 'mask').present? ? TextUtils.mask_value(value, field.dig('preferences', 'mask')) : value, locale: @submitter.account.locale, timezone: LizontMentionDate.zone(@submitter.account), submitter: submitters_index[field['submitter_uuid']], with_signature_id: @form_configs[:with_signature_id], with_submitter_timezone: @form_configs[:with_submitter_timezone], with_timestamp_seconds: @form_configs[:with_timestamp_seconds], with_signature_id_reason: @form_configs[:with_signature_id_reason], with_signature_id_completed_at: @form_configs[:with_signature_id_completed_at] %>
                   <% end %>
                 </div>
               </page-container>
@@ -145,7 +259,7 @@
       <% end %>
       <% if lz_can_delegate %>
         <modal-button data-target="<%= delegate_modal_id %>">
-          <button type="button" id="delegate_button" class="lz-btn lz-btn-quiet">Transmettre à quelqu'un d'autre</button>
+          <button type="button" id="delegate_button" class="lz-btn lz-btn-quiet">Ce n'est pas moi qui <%= lz_approver ? 'approuve' : 'signe' %></button>
         </modal-button>
       <% end %>
     </div>
@@ -173,13 +287,14 @@
   <dialog id="<%= delegate_modal_id %>" class="lz-dialog" inert aria-labelledby="<%= delegate_modal_id %>-title">
     <div class="lz-dialog-box">
       <header class="lz-dialog-head">
-        <h2 id="<%= delegate_modal_id %>-title" class="lz-dialog-title">Transmettre à quelqu'un d'autre</h2>
+        <h2 id="<%= delegate_modal_id %>-title" class="lz-dialog-title">Ce n'est pas moi qui <%= lz_approver ? 'approuve' : 'signe' %></h2>
         <form method="dialog"><button class="lz-close" aria-label="Fermer"><%= svg_icon('x', class: 'lz-close-icon') %></button></form>
       </header>
-      <%= render 'submit_form/delegate_form', submitter: @submitter %>
+      <p class="lz-text lz-dialog-text">Indiquez qui doit <%= lz_verb %> « <%= lz_title %> » à votre place. <%= lz_sender || "L'expéditeur" %> validera avant que cette personne reçoive le document.</p>
+      <%= render 'lizont/delegation_form', submitter: @submitter, verb: lz_verb %>
     </div>
     <form method="dialog" class="lz-dialog-backdrop"><button aria-label="Fermer" tabindex="-1"></button></form>
   </dialog>
 <% end %>
 <%= render 'scripts/autosize_field' %>
-<script src="/lizont/parcours.js?v=2" defer></script>
+<script src="/lizont/parcours.js?v=5" defer></script>

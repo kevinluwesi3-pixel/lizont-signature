@@ -3,7 +3,7 @@
     class="flex absolute lg:text-base -outline-offset-1 focus-visible:outline-blue-500 focus-visible:outline-2 focus-visible:outline field-area"
     dir="auto"
     :style="[computedStyle, fontStyle]"
-    :class="{ 'cursor-default': !submittable, 'cursor-pointer lz-area': submittable, 'lz-area-todo': !isActive && !isValueSet && submittable, 'z-10 field-area-active lz-area-active': isActive && submittable, 'lz-area-done': !isActive && isValueSet && submittable }"
+    :class="{ 'cursor-default': !submittable, 'cursor-pointer lz-area': submittable, 'lz-area-todo': !isActive && !isValueSet && submittable, 'z-10 field-area-active lz-area-active': isActive && submittable, 'lz-area-done': !isActive && isValueSet && submittable, 'lz-just-filled': justFilled }"
     :role="submittable && !isNativeInputField ? 'button' : undefined"
     :tabindex="submittable && !isNativeInputField ? 0 : undefined"
     :aria-label="submittable && !isNativeInputField ? fieldAreaLabel : undefined"
@@ -12,21 +12,84 @@
   >
     <!-- Lizont (#1010) : les états d'un champ (à remplir, en cours, rempli) portent les classes lz-area-* de Lizont
          (public/lizont/signature.css) au lieu des couleurs rouges de DocuSeal ; rien d'autre ne change. -->
+    <!-- Lizont (#1202), comme chez Yousign : un cadre de signature ou d'initiales montre déjà, en encre pâle, ce qui y
+         sera posé (le nom, ou ses initiales, dans l'écriture choisie), même quand c'est le cadre en cours. -->
     <div
-      v-if="(!withFieldPlaceholder || !field.name || field.type === 'cells') && !isActive && !isValueSet && field.type !== 'checkbox' && submittable && !area.option_uuid"
-      class="absolute top-0 bottom-0 right-0 left-0 items-center justify-center h-full w-full"
+      v-if="previewText && !isValueSet && submittable"
+      class="absolute top-0 bottom-0 right-0 left-0 lz-area-preview-box"
+      aria-hidden="true"
     >
       <span
+        class="lz-area-preview"
+        :class="'lz-preview-' + previewFont"
+      >{{ previewText }}</span>
+    </div>
+    <div
+      v-if="(!withFieldPlaceholder || !field.name || field.type === 'cells') && !isActive && !isValueSet && field.type !== 'checkbox' && submittable && !area.option_uuid"
+      class="absolute top-0 bottom-0 right-0 left-0 lz-area-hint"
+      :class="{ 'has-preview': !!previewText }"
+    >
+      <!-- Lizont (#1202) : à la place de la grande icône grise de DocuSeal, une étiquette : une icône Lucide (licence
+           ISC) et le mot de ce qu'il faut faire, « Signer ici », « Date », ou le titre du champ. -->
+      <span
         v-if="field"
-        class="flex justify-center items-center h-full opacity-50"
+        class="lz-area-chip"
       >
-        <component
-          :is="fieldIcons[field.type]"
-          width="100%"
-          height="100%"
-          class="max-h-10 text-base-content"
+        <svg
+          class="lz-area-chip-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
           aria-hidden="true"
-        />
+        >
+          <template v-if="field.type === 'signature'">
+            <path d="m21 17-2.156-1.868A.5.5 0 0 0 18 15.5v.5a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1c0-2.545-3.991-3.97-8.5-4a1 1 0 0 0 0 5c4.153 0 4.745-11.295 5.708-13.5a2.5 2.5 0 1 1 3.31 3.284" />
+            <path d="M3 21h18" />
+          </template>
+          <template v-else-if="field.type === 'initials'">
+            <path d="M15 11h4.5a1 1 0 0 1 0 5h-4a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5h3a1 1 0 0 1 0 5" />
+            <path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16" />
+            <path d="M3.304 13h6.392" />
+          </template>
+          <template v-else-if="field.type === 'date'">
+            <path d="M8 2v3" />
+            <path d="M16 2v3" />
+            <rect
+              x="3"
+              y="3"
+              width="18"
+              height="18"
+              rx="2"
+            />
+            <path d="M3 9h18" />
+          </template>
+          <template v-else-if="field.type === 'image' || field.type === 'stamp'">
+            <rect
+              x="3"
+              y="3"
+              width="18"
+              height="18"
+              rx="2"
+            />
+            <circle
+              cx="9"
+              cy="9"
+              r="2"
+            />
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+          </template>
+          <template v-else-if="field.type === 'file' || field.type === 'payment'">
+            <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />
+          </template>
+          <template v-else>
+            <path d="M13 21h8" />
+            <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+          </template>
+        </svg>
+        <span class="lz-area-chip-label">{{ chipLabel }}</span>
       </span>
     </div>
     <div
@@ -85,6 +148,7 @@
       >
         <img
           class="object-contain mx-auto"
+          :class="{ 'lz-inked': inking }"
           :src="signature.url"
         >
       </div>
@@ -110,6 +174,7 @@
     <img
       v-else-if="field.type === 'initials' && initials"
       class="object-contain mx-auto"
+      :class="{ 'lz-inked': inking }"
       :src="initials.url"
     >
     <div
@@ -289,6 +354,7 @@
 
 <script>
 import MarkdownContent from './markdown_content'
+import { storedFontKey, loadSignatureFont } from './lizont_ink'
 import { IconTextSize, IconWritingSign, IconCalendarEvent, IconPhoto, IconCheckbox, IconPaperclip, IconSelect, IconCircleDot, IconChecks, IconCheck, IconColumns3, IconPhoneCheck, IconLetterCaseUpper, IconCreditCard, IconRubberStamp, IconSquareNumber1, IconId, IconUserScan } from '@tabler/icons-vue'
 
 export default {
@@ -387,10 +453,37 @@ export default {
   emits: ['update:model-value'],
   data () {
     return {
-      textOverflowChars: 0
+      textOverflowChars: 0,
+      // Lizont (#1202) : l'encre qui s'écrit quand une signature ou des initiales arrivent, et le signe bref d'un
+      // champ qui vient d'être rempli (signature.css, lz-inked et lz-just-filled) ; jamais au chargement de la page.
+      inking: false,
+      justFilled: false,
+      previewFont: storedFontKey()
     }
   },
   computed: {
+    previewText () {
+      const name = (this.submitter?.name || '').trim()
+
+      if (!name) return ''
+      if (this.field.type === 'signature') return name
+      if (this.field.type === 'initials') return name.split(/[\s-]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toLocaleUpperCase('fr-FR')
+
+      return ''
+    },
+    chipLabel () {
+      const type = this.field.type
+
+      if (type === 'signature') return 'Signer ici'
+      if (type === 'initials') return 'Initiales'
+      if (type === 'date') return 'Date'
+      if (type === 'image') return 'Image'
+      if (type === 'file') return 'Fichier'
+
+      const title = (this.field.title || '').replace(/[*_`#>[\]]/g, '').trim()
+
+      return title || this.field.name || this.fieldNames[type] || 'À remplir'
+    },
     fieldNames () {
       return {
         text: this.t('text'),
@@ -529,7 +622,9 @@ export default {
         try {
           return this.formatDate(
             this.modelValue === '{{date}}' ? new Date() : new Date(this.modelValue),
-            this.field.preferences?.format || (this.locale.endsWith('-US') ? 'MM/DD/YYYY' : 'DD/MM/YYYY'),
+            // Lizont (#1202) : le format français par défaut ; la langue du navigateur (anglais américain sur bien des
+            // Mac) écrivait 12/23/2026 sur un contrat en français.
+            this.field.preferences?.format || 'DD/MM/YYYY',
             { withTimePlaceholders: this.modelValue === '{{date}}', utc: this.modelValue !== '{{date}}' }
           )
         } catch {
@@ -601,7 +696,21 @@ export default {
     }
   },
   watch: {
-    modelValue () {
+    modelValue (value, before) {
+      const empty = (v) => v === null || v === undefined || v === '' || v === false || (Array.isArray(v) && v.length === 0)
+
+      if (this.submittable && empty(before) && !empty(value)) {
+        if (['signature', 'initials'].includes(this.field.type)) {
+          this.inking = true
+          clearTimeout(this.inkTimer)
+          this.inkTimer = setTimeout(() => { this.inking = false }, 1400)
+        }
+
+        this.justFilled = true
+        clearTimeout(this.filledTimer)
+        this.filledTimer = setTimeout(() => { this.justFilled = false }, 700)
+      }
+
       this.$nextTick(() => {
         if (['date', 'text', 'number'].includes(this.field.type) && this.$refs.textContainer && (this.textOverflowChars === 0 || (this.textOverflowChars - 4) > `${this.modelValue}`.length)) {
           this.textOverflowChars = this.$refs.textContainer.scrollHeight > (this.$refs.textContainer.clientHeight + 1) ? `${this.modelValue || (this.withFieldPlaceholder ? this.field.name : '')}`.length : 0
@@ -610,11 +719,32 @@ export default {
     }
   },
   mounted () {
+    if (['signature', 'initials'].includes(this.field.type)) {
+      loadSignatureFont(this.previewFont)
+      this.onFontChange = (e) => { this.previewFont = e.detail || storedFontKey(); loadSignatureFont(this.previewFont) }
+      window.addEventListener('lz-font-change', this.onFontChange)
+      // #1202 : au moment de signer (form.vue performComplete), l'encre repasse dans chaque cadre rempli.
+      this.onSeal = () => {
+        if (!this.modelValue) return
+        this.inking = false
+        this.$nextTick(() => {
+          this.inking = true
+          clearTimeout(this.sealTimer)
+          this.sealTimer = setTimeout(() => { this.inking = false }, 1400)
+        })
+      }
+      window.addEventListener('lz-seal', this.onSeal)
+    }
+
     this.$nextTick(() => {
       if (['date', 'text', 'number'].includes(this.field.type) && this.$refs.textContainer) {
         this.textOverflowChars = this.$refs.textContainer.scrollHeight > (this.$refs.textContainer.clientHeight + 1) ? `${this.modelValue || (this.withFieldPlaceholder ? this.field.name : '')}`.length : 0
       }
     })
+  },
+  beforeUnmount () {
+    if (this.onFontChange) window.removeEventListener('lz-font-change', this.onFontChange)
+    if (this.onSeal) window.removeEventListener('lz-seal', this.onSeal)
   },
   methods: {
     optionValue (option) {

@@ -21,22 +21,43 @@
                else
                  'Votre exemplaire signé vous a été envoyé par e-mail.'
                end %>
-<% actions = capture do %>
-  <% if can_download %>
-    <download-button role="button" tabindex="0" aria-label="Télécharger le document signé" data-src="<%= submit_form_documents_path(@submitter.slug) %>" class="lz-btn lz-btn-primary">
-      <span class="lz-btn-inner" data-target="download-button.defaultButton">Télécharger ma copie</span>
-      <span class="lz-btn-inner hidden" data-target="download-button.loadingButton">
-        <%= svg_icon('loader', class: 'lz-spin') %>
-        <span>Téléchargement…</span>
-      </span>
-    </download-button>
-  <% end %>
+<%# #1202 : la carte du document signé, comme une pièce qu'on tient : sa première page, une coche verte, son nom, ce qui
+    le protège (scellé et horodaté), et le bouton Télécharger dedans. Le même gabarit que la carte d'arrivée. %>
+<% first_doc = submission.schema_documents.first %>
+<% thumb = nil %>
+<% thumb = preview_document_page_path(first_doc.signed_key, "0#{Templates::ProcessDocument::PREVIEW_FORMAT}") if first_doc %>
+<% pages = submission.schema_documents.sum { |d| d.metadata.dig('pdf', 'number_of_pages').to_i } %>
+<% all_done = others.zero? %>
+<% doc_meta = [all_done ? 'PDF signé' : 'PDF', (pages.positive? ? (pages == 1 ? '1 page' : "#{pages} pages") : nil), (all_done ? 'scellé et horodaté' : 'votre signature posée')].compact.join(' · ') %>
+<% document_card = capture do %>
+  <div class="lz-signed-doc">
+    <span class="lz-doc-thumb lz-doc-thumb-signed" aria-hidden="true">
+      <% if thumb %><img src="<%= thumb %>" alt=""><% end %>
+      <span class="lz-doc-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span>
+    </span>
+    <span class="lz-doc-text">
+      <span class="lz-doc-name" dir="auto"><%= LizontPage.document_name(submission) %></span>
+      <span class="lz-doc-meta"><%= doc_meta %></span>
+    </span>
+    <% if can_download %>
+      <download-button role="button" tabindex="0" aria-label="Télécharger le document signé" data-src="<%= submit_form_documents_path(@submitter.slug) %>" class="lz-btn lz-btn-primary lz-btn-download">
+        <span class="lz-btn-inner" data-target="download-button.defaultButton">
+          <svg class="lz-btn-lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg>
+          <span>Télécharger</span>
+        </span>
+        <span class="lz-btn-inner hidden" data-target="download-button.loadingButton">
+          <%= svg_icon('loader', class: 'lz-spin') %>
+          <span>Préparation…</span>
+        </span>
+      </download-button>
+    <% end %>
+  </div>
 <% end %>
-<%= render 'lizont/status', account: @submitter.account, state: 'done',
+<%= render 'lizont/status', account: @submitter.account, state: 'done', seal: fresh,
            status: "#{signed ? 'Signé' : 'Complété'} le #{LizontPage.fr_date(completed_at, zone)}",
            title: fresh ? (signed ? "C'est signé" : "C'est envoyé") : "Vous avez déjà #{signed ? 'signé' : 'complété'} ce document",
            document: LizontPage.document_name(submission),
            message: fresh ? "#{first ? "Merci #{first}, votre" : 'Merci, votre'} #{signed ? 'signature a bien été enregistrée' : 'réponse a bien été enregistrée'}. #{next_step}" : "Il n'y a plus rien à faire de votre côté. #{next_step}",
            facts: [['Signataire', @submitter.name.presence || @submitter.email], ['De la part de', sender]],
-           actions: (actions if can_download),
-           note: 'Chaque étape (heure, adresse IP, appareil) est enregistrée et jointe au document signé.' %>
+           document_card: document_card,
+           note: all_done ? 'Le PDF signé et son journal de preuves (heures, adresses IP, appareils, empreintes) vous sont aussi envoyés par e-mail.' : 'Chaque étape (heure, adresse IP, appareil) est enregistrée et jointe au document signé, que vous recevrez par e-mail.' %>

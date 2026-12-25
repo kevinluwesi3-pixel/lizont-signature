@@ -128,4 +128,89 @@ module LizontPage
   rescue StandardError
     nil
   end
+
+  # #1204 : les initiales d'un nom (« Marie Durand » -> « MD »), pour les pastilles des signataires. Rien = nil.
+  def initials(name)
+    parts = name.to_s.squish.split(/[\s\-]+/).reject(&:blank?)
+    return nil if parts.empty?
+
+    (parts.size == 1 ? parts.first[0, 2] : parts.first[0] + parts.last[0]).upcase
+  end
+
+  # #1204 : qui signe ce document, dans l'ordre, avec son état. LE NOM SEUL (jamais l'adresse ni le numéro des
+  # autres) : ce que voit chaque signataire. me = ce signataire (« Vous »).
+  def signers(submission, me)
+    order = Array(submission.template_submitters).each_with_index.to_h { |s, i| [s['uuid'], i] }
+    submission.submitters.sort_by { |s| order[s.uuid] || 99 }.map do |s|
+      state = if s.id == me.id then :you
+              elsif s.completed_at then :signed
+              elsif s.declined_at then :declined
+              else :waiting
+              end
+      name = s.name.to_s.squish.presence || (s.id == me.id ? 'Vous' : 'Un signataire')
+      # #1223 : un approbateur se dit comme tel ; #1229 : un membre retiré (un autre a signé pour le groupe) n'attend plus.
+      state = :withdrawn if state == :waiting && s.viewer?
+      { name:, initials: initials(name) || '?', state:, approver: approver?(s) }
+    end
+  rescue StandardError
+    []
+  end
+
+  # --- Le parcours posé par Lizont (#1222, #1223, #1229), lu dans les métadonnées du signataire ---
+
+  def lizont_meta(submitter)
+    submitter.respond_to?(:metadata) ? submitter.metadata.to_h : {}
+  end
+
+  def approver?(submitter)
+    lizont_meta(submitter)['lizont_kind'] == 'approver'
+  end
+
+  # « Ce n'est pas moi qui signe » : seulement quand Lizont l'a permis pour cette demande.
+  def delegation_on?(submitter)
+    lizont_meta(submitter)['lizont_delegation'] == 'on' && !delegated?(submitter)
+  end
+
+  # Une place déjà déléguée une fois ne se délègue plus : le remplaçant s'adresse à l'expéditeur.
+  def delegated?(submitter)
+    lizont_meta(submitter)['lizont_delegated_from'].present?
+  end
+
+  # La demande en attente de Kevin : { 'name', 'at' } (jamais l'adresse montrée), sinon nil.
+  def delegation_request(submitter)
+    asked = lizont_meta(submitter)['lizont_delegation_request']
+    asked.is_a?(Hash) && asked['name'].present? ? asked : nil
+  end
+
+  def delegation_refused?(submitter)
+    lizont_meta(submitter)['lizont_delegation_refused_at'].present?
+  end
+
+  # « invalid » : la personne indiquée ne peut pas être retenue (déjà dans la demande, en copie…) ; sinon refusée par
+  # l'expéditeur.
+  def delegation_invalid?(submitter)
+    lizont_meta(submitter)['lizont_delegation_refused_reason'] == 'invalid'
+  end
+
+  # Le groupe du signataire : « one » (un seul d'entre eux signe), « all », ou rien.
+  def group(submitter)
+    lizont_meta(submitter)['lizont_group'].to_s.presence
+  end
+
+  # Les uuid des AUTRES membres de son groupe « un seul suffit » (même étape posée par Lizont) : un signataire ne voit
+  # jamais leurs valeurs (coordonnées) sur sa page, leurs cadres étant superposés aux siens.
+  def group_mates(submitter)
+    me = lizont_meta(submitter)
+    return [] unless me['lizont_group'] == 'one' && me['lizont_step'].to_s.present?
+
+    submitter.submission.submitters.reject { |s| s.id == submitter.id }
+             .select { |s| lizont_meta(s)['lizont_step'].to_s == me['lizont_step'].to_s }.map(&:uuid)
+  rescue StandardError
+    []
+  end
+
+  # Les destinataires en copie : leurs NOMS seulement (Lizont n'envoie jamais leurs adresses à la page).
+  def copies(submitter)
+    lizont_meta(submitter)['lizont_copies'].to_s.split(' >> ').map(&:squish).reject(&:blank?).first(10)
+  end
 end

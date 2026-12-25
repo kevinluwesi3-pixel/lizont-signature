@@ -1,0 +1,9 @@
+<%# Lizont (#1222) : l'ancien lien d'un signataire qui a délégué (remplace submit_form/delegated de DocuSeal 3.4.1).
+    Le remplaçant a son propre lien ; celui-ci ne permet plus de signer. %>
+<% lz_sender = LizontPage.sender_name(@submitter.submission, @submitter) %>
+<%= render 'lizont/status', account: @submitter.account, state: 'closed',
+           status: 'Délégation acceptée',
+           title: 'Ce document est transmis',
+           document: LizontPage.document_name(@submitter.submission),
+           message: "#{lz_sender || "L'expéditeur"} a accepté que #{@submitter.name.presence || 'la personne que vous avez indiquée'} #{LizontPage.approver?(@submitter) ? 'approuve' : 'signe'} à votre place. Ce lien ne permet plus de signer : vous n'avez plus rien à faire.",
+           facts: [['De la part de', lz_sender]] %>

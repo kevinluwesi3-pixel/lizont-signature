@@ -1,0 +1,15 @@
+<%# Lizont (#1222) : « Ce n'est pas moi qui signe ». Nom et adresse de la personne qui signera à la place du signataire ;
+    rien ne part vers elle : l'expéditeur accepte d'abord dans Lizont. Même mise en page que « Refuser de signer »
+    (_decline_form) ; « Annuler » ferme la fenêtre sans script (CSP de DocuSeal), comme là-bas. %>
+<%= form_with url: lizont_delegation_path(submitter.slug), method: :post, html: { class: 'lz-decline' } do |f| %>
+  <label class="lz-field-label" for="lz_delegate_name">Nom et prénom</label>
+  <%= f.text_field :name, id: 'lz_delegate_name', required: true, maxlength: 80, autocomplete: 'name', class: 'lz-input', dir: 'auto', placeholder: 'Par exemple : Julie Faure' %>
+  <label class="lz-field-label lz-field" for="lz_delegate_email">Adresse e-mail</label>
+  <%= f.email_field :email, id: 'lz_delegate_email', required: true, maxlength: 254, autocomplete: 'email', class: 'lz-input', dir: 'auto', placeholder: 'julie@exemple.fr' %>
+  <p class="lz-small lz-decline-note">Cette personne recevra son propre lien pour <%= local_assigns[:verb] || 'signer' %>, seulement après l'accord de l'expéditeur. Votre lien cessera alors de fonctionner. Tout est enregistré au journal de preuves.</p>
+  <div class="lz-dialog-actions">
+    <button type="submit" form="lz-delegate-cancel-<%= submitter.slug %>" class="lz-btn lz-btn-secondary">Annuler</button>
+    <toggle-submit dir="auto" class="lz-dialog-submit"><%= f.button 'Demander la délégation', class: 'lz-btn lz-btn-primary' %></toggle-submit>
+  </div>
+<% end %>
+<form method="dialog" id="lz-delegate-cancel-<%= submitter.slug %>" hidden></form>

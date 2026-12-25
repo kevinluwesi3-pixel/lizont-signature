@@ -169,9 +169,23 @@
       id="expand_form_button"
       type="button"
       class="lz-btn lz-btn-primary"
-      @click.prevent="[isFormVisible = true, $nextTick(() => scrollIntoField(currentField))]"
+      :class="{ 'lz-btn-reading': lizontGate }"
+      @click.prevent="lizontGate ? lizontReadOn() : [isFormVisible = true, $nextTick(() => scrollIntoField(currentField))]"
     >
-      <template v-if="['initials', 'signature'].includes(currentField.type)">
+      <template v-if="['initials', 'signature'].includes(currentField.type) && lizontGate">
+        Continuer la lecture
+        <svg
+          class="lz-btn-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        ><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
+      </template>
+      <template v-else-if="['initials', 'signature'].includes(currentField.type)">
         Signer
       </template>
       <template v-else-if="isShowContinue || alwaysMinimize">
@@ -503,6 +517,8 @@
             v-model="values[currentField.uuid]"
             :reason="values[currentField.preferences?.reason_field_uuid]"
             :field="currentField"
+            :sign-group="currentStepFields"
+            :stamped="lizontStamped"
             :values="values"
             :previous-value="previousSignatureValueFor(currentField)"
             :prefill-data="prefillSignature"
@@ -1082,6 +1098,7 @@ export default {
       isInvite: false,
       isFormVisible: this.expand !== false,
       hasLizontBar: !!document.getElementById('lz_cta'),
+      lizontRead: !document.getElementById('lz_cta'),
       showFillAllRequiredFields: false,
       currentStep: 0,
       isShowContinue: false,
@@ -1147,11 +1164,16 @@ export default {
       return this.completeButtonContainer && !this.isCompleted && !this.isInvite && this.isFormStarted &&
         !this.stepFields.find((fields) => fields.some((f) => f.required && isEmpty(this.submittedValues[f.uuid])))
     },
+    // #1202, comme chez Yousign : on lit le document jusqu'en bas avant d'ouvrir la fenêtre de signature (une preuve
+    // de lecture de plus) ; le bouton fait alors défiler la page au lieu d'être grisé.
+    lizontGate () {
+      return !this.lizontRead && this.currentField?.type === 'signature' && !this.isFormVisible && !this.isCompleted
+    },
     isSignatureSheet () {
       return ['signature', 'initials'].includes(this.currentField?.type)
     },
     lizontSubmitText () {
-      if (this.isSignatureSheet) return 'Signer'
+      if (this.isSignatureSheet) return 'Signer le document'
       const text = this.submitButtonText
 
       return text === this.t('next') || text === this.t('submit') ? 'Continuer' : 'Terminer'
@@ -1261,6 +1283,15 @@ export default {
     readonlyConditionalFields () {
       return this.readonlyFields.filter((f) => f.conditions?.length)
     },
+    // #1202 : ce que le moteur pose seul pour ce signataire (date de signature, mention datée), dit dans la fenêtre.
+    lizontStamped () {
+      const dated = (f) => typeof f.default_value === 'string' && /\{\{?date\}\}?/.test(f.default_value)
+
+      return {
+        date: this.readonlyFields.some((f) => f.type === 'date' && dated(f)),
+        mention: this.readonlyFields.some((f) => f.type !== 'date' && dated(f))
+      }
+    },
     readonlyFields () {
       const cache = {}
 
@@ -1321,7 +1352,7 @@ export default {
 
       const cache = {}
 
-      return sortedFields.reduce((acc, f) => {
+      const steps = sortedFields.reduce((acc, f) => {
         const prevStep = acc[acc.length - 1]
 
         if (this.checkFieldConditions(f, cache) && this.checkFieldDocumentsConditions(f)) {
@@ -1334,6 +1365,8 @@ export default {
 
         return acc
       }, [])
+
+      return this.lizontSignLast(steps)
     },
     formulaFields () {
       const cache = {}
@@ -1352,6 +1385,12 @@ export default {
     }
   },
   watch: {
+    lizontGate: {
+      immediate: true,
+      handler (value) {
+        document.body.classList.toggle('lz-unread', !!value)
+      }
+    },
     expand (value) {
       this.isFormVisible = value
     },
@@ -1451,6 +1490,34 @@ export default {
 
     if (this.alwaysMinimize) {
       this.minimizeForm()
+    }
+
+    if (!this.lizontRead) {
+      this.lizontReadCheck = () => {
+        if (!document.body.classList.contains('lz-started')) return
+
+        const pages = document.querySelectorAll('page-container')
+        const last = pages[pages.length - 1]
+
+        if (!last) return
+
+        const rect = last.getBoundingClientRect()
+        const bar = document.querySelector('.lz-bar')
+        const visibleBottom = window.innerHeight - (bar ? bar.offsetHeight : 0)
+
+        if (rect.height > 0 && rect.bottom <= visibleBottom + rect.height * 0.08) {
+          this.lizontRead = true
+          document.removeEventListener('scroll', this.lizontReadCheck, true)
+          window.removeEventListener('resize', this.lizontReadCheck)
+        }
+      }
+
+      document.addEventListener('scroll', this.lizontReadCheck, { capture: true, passive: true })
+      window.addEventListener('resize', this.lizontReadCheck)
+      this.lizontReadTimer = setInterval(() => {
+        if (this.lizontRead) return clearInterval(this.lizontReadTimer)
+        this.lizontReadCheck()
+      }, 400)
     }
 
     const isMobile = 'ontouchstart' in window && navigator.maxTouchPoints > 0 && /AppleWebKit|android/i.test(navigator.userAgent)
@@ -1689,6 +1756,55 @@ export default {
         }
       })
     },
+    // #1202, comme chez Yousign : on lit, puis on signe UNE fois. Tous les cadres de signature et d'initiales du
+    // signataire forment une seule étape, la dernière ; la signature faite dans la fenêtre remplit chaque cadre de
+    // signature, et les initiales sont tirées du nom dans la même écriture (fillSignGroup). Une étape de vérification
+    // (SMS, pièce) reste après elle. Un document sans signature garde l'ordre de DocuSeal.
+    lizontSignLast (steps) {
+      // Seuls les cadres OBLIGATOIRES du signataire se remplissent d'un geste (un cadre facultatif reste son étape) ;
+      // une signature restreinte à un autre format (dessinée seulement, par exemple) aussi.
+      const first = steps.flat().find((f) => f.type === 'signature' && f.required)
+
+      if (!first) return steps
+
+      const format = first.preferences?.format || ''
+      const joins = (f) => f.required && (f.type === 'initials' || (f.type === 'signature' && (f.preferences?.format || '') === format))
+      const isSign = (step) => step.every(joins)
+      const signSteps = steps.filter(isSign)
+      const group = signSteps.flat().sort((a, b) => (a.type === 'signature' ? 0 : 1) - (b.type === 'signature' ? 0 : 1))
+      const rest = steps.filter((step) => !isSign(step))
+      const tail = rest.length && ['verification', 'kba'].includes(rest[rest.length - 1][0]?.type) ? [rest.pop()] : []
+
+      return [...rest, group, ...tail]
+    },
+    async fillSignGroup () {
+      const step = this.currentStepFields
+      const first = step[0]
+
+      if (!first || first.type !== 'signature' || step.length < 2) return
+
+      const value = this.values[first.uuid]
+
+      if (!value) return
+
+      step.forEach((f) => {
+        if (f.type === 'signature' && f !== first) this.values[f.uuid] = value
+      })
+
+      const initials = step.filter((f) => f.type === 'initials' && isEmpty(this.values[f.uuid]))
+
+      if (initials.length && this.$refs.currentStep?.submitInitials) {
+        const uuid = await this.$refs.currentStep.submitInitials()
+
+        if (!uuid) {
+          this.$refs.currentStep.lzError = "Vos initiales n'ont pas pu être posées. Vérifiez votre connexion, puis touchez « Signer le document » à nouveau."
+
+          throw new Error('initials')
+        }
+
+        initials.forEach((f) => { this.values[f.uuid] = uuid })
+      }
+    },
     previousSignatureValueFor (field) {
       if (this.reuseSignature !== false) {
         const signatureField = this.fields.findLast
@@ -1784,9 +1900,11 @@ export default {
 
       const submitStepIndex = this.currentStep
 
-      const stepPromise = ['signature', 'phone', 'initials', 'payment', 'verification', 'kba'].includes(this.currentField.type)
-        ? this.$refs.currentStep.submit
-        : () => Promise.resolve({})
+      const stepPromise = this.currentField.type === 'signature'
+        ? () => this.$refs.currentStep.submit().then(() => this.fillSignGroup())
+        : ['phone', 'initials', 'payment', 'verification', 'kba'].includes(this.currentField.type)
+            ? this.$refs.currentStep.submit
+            : () => Promise.resolve({})
 
       stepPromise().then(async () => {
         const emptyRequiredField = this.stepFields.find((fields, index) => {
@@ -1800,6 +1918,14 @@ export default {
         })
 
         const formData = new FormData(this.$refs.form)
+
+        // #1202 : les autres cadres de l'étape de signature (mêmes signature, initiales tirées du nom) partent avec elle.
+        this.currentStepFields.forEach((f) => {
+          if (f !== this.currentField && !isEmpty(this.values[f.uuid]) && !formData.has(`values[${f.uuid}]`)) {
+            formData.set(`values[${f.uuid}]`, this.values[f.uuid])
+          }
+        })
+
         const isLastStep = (this.onlyRequiredFields ? !this.findNextStep(submitStepIndex) : (submitStepIndex === this.stepFields.length - 1)) || forceComplete
 
         if (isLastStep && !emptyRequiredField && !this.inviteSubmitters.length && !this.optionalInviteSubmitters.length) {
@@ -1853,6 +1979,11 @@ export default {
               this.minimizeForm()
             }
 
+            // #1202 : la fenêtre de signature ne s'ouvre qu'après la lecture jusqu'en bas (lizontGate).
+            if (!this.lizontRead && nextStep[0]?.type === 'signature' && this.hasLizontBar) {
+              this.minimizeForm()
+            }
+
             this.goToStep(this.stepFields.indexOf(nextStep), this.autoscrollFields)
 
             if (emptyRequiredField === nextStep) {
@@ -1876,6 +2007,13 @@ export default {
         this.isSubmittingComplete = false
       })
     },
+    lizontReadOn () {
+      const box = document.getElementById('scrollbox')
+      const scroller = box && box.scrollHeight > box.clientHeight + 4 ? box : (document.scrollingElement || document.documentElement)
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+      scroller.scrollBy({ top: Math.round(window.innerHeight * 0.8), behavior: reduce ? 'auto' : 'smooth' })
+    },
     minimizeForm () {
       this.isFormVisible = false
       this.isShowContinue = true
@@ -1897,6 +2035,23 @@ export default {
       }
 
       if (this.completedRedirectUrl) {
+        // #1202 : le moment de la signature. La fenêtre se ferme, le document revient, l'encre remplit chaque cadre
+        // (area.vue, événement lz-seal), puis la page « C'est signé ». Sans animation (préférence du système) : direct.
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+        if (!reduce && this.hasLizontBar) {
+          this.isFormVisible = false
+          document.body.classList.add('lz-sealing')
+
+          const first = this.fields.find((f) => f.type === 'signature' && !isEmpty(this.values[f.uuid]))
+
+          if (first) this.$nextTick(() => this.scrollIntoField(first))
+
+          window.dispatchEvent(new CustomEvent('lz-seal'))
+
+          await new Promise((resolve) => setTimeout(resolve, 1500))
+        }
+
         window.location.href = sanitizeUrl(this.completedRedirectUrl)
       } else {
         this.$nextTick(() => {

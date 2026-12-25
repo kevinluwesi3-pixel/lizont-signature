@@ -1,23 +1,64 @@
-<%# Lizont (#1007, #1010) : le gabarit des pages d'état du signataire (signé, déjà signé, refusé, annulé, expiré, pas
-    encore son tour), dans le langage des e-mails validés du 05/12 : une carte blanche sur un gris très clair, la fleur
-    en haut à gauche, une ligne d'état (un point de couleur puis le texte, la grammaire de statut du kit), un titre net,
-    la phrase d'état, au besoin les faits, une action et une note ; le pied hors de la carte.
+<%# Lizont (#1007, #1010, #1204) : le gabarit des pages d'état du signataire (signé, déjà signé, refusé, annulé, expiré,
+    pas encore son tour), sur la scène de Yousign relevée le 23/12 : un bandeau clair (la marque, le signe de l'état,
+    le titre et la phrase), la carte à cheval sur un fond profond (le document, les faits, l'action), puis le pied.
     Locaux : title, document, message, state (done | declined | closed | waiting) ; facultatifs : status (le texte de la
-    ligne d'état), facts ([[libellé, valeur]]), quote (le motif cité), actions, note. Aucune donnée en HTML brut. %>
-<div class="lz-page lz-page-state">
-  <main class="lz-card lz-state" aria-labelledby="lizont_status_title">
-    <%= render 'lizont/brand' %>
-    <% if local_assigns[:status].present? %>
-      <p class="lz-status lz-status-<%= local_assigns[:state] || 'done' %>"><span class="lz-status-dot" aria-hidden="true"></span><%= status %></p>
-    <% end %>
-    <h1 id="lizont_status_title" class="lz-title"><%= title %></h1>
-    <p class="lz-text"><%= message %></p>
+    ligne d'état), facts ([[libellé, valeur]]), quote (le motif cité), actions, note, seal (le sceau animé, #1202),
+    document_card (la carte du document signé avec Télécharger, #1202).
+    Aucune donnée en HTML brut. %>
+<% state = local_assigns[:state] || 'done' %>
+<div class="lz-stage lz-page-state lz-state-<%= state %>">
+  <header class="lz-stage-top">
+    <div class="lz-stage-bar"><%= render 'lizont/brand' %></div>
+    <div class="lz-stage-hero">
+      <% if local_assigns[:seal] || state == 'done' %>
+        <%# #1204 : le sceau de la signature, au centre comme chez Yousign : une rosette (vingt festons) au dégradé de la
+            marque, un disque clair, la coche blanche qui se trace, une étincelle. Dessiné une fois, au rythme de l'encre. %>
+        <div class="lz-rosette<%= ' is-fresh' if local_assigns[:seal] %>" aria-hidden="true">
+          <svg viewBox="0 0 80 80" width="96" height="96">
+            <defs>
+              <linearGradient id="lz_rosette_g" x1="0" y1="0" x2="1" y2="1"><stop class="lz-rosette-a" offset="0" /><stop class="lz-rosette-b" offset="1" /></linearGradient>
+              <linearGradient id="lz_rosette_disc" x1="0" y1="0" x2="0" y2="1"><stop class="lz-rosette-c" offset="0" /><stop class="lz-rosette-d" offset="1" /></linearGradient>
+            </defs>
+            <path class="lz-rosette-shape" d="M37.61 7.89 Q40.00 6.00 42.39 7.89 Q44.79 9.78 47.65 8.72 Q50.51 7.66 52.20 10.20 Q53.89 12.74 56.94 12.61 Q59.98 12.49 60.81 15.43 Q61.64 18.36 64.57 19.19 Q67.51 20.02 67.39 23.06 Q67.26 26.11 69.80 27.80 Q72.34 29.49 71.28 32.35 Q70.22 35.21 72.11 37.61 Q74.00 40.00 72.11 42.39 Q70.22 44.79 71.28 47.65 Q72.34 50.51 69.80 52.20 Q67.26 53.89 67.39 56.94 Q67.51 59.98 64.57 60.81 Q61.64 61.64 60.81 64.57 Q59.98 67.51 56.94 67.39 Q53.89 67.26 52.20 69.80 Q50.51 72.34 47.65 71.28 Q44.79 70.22 42.39 72.11 Q40.00 74.00 37.61 72.11 Q35.21 70.22 32.35 71.28 Q29.49 72.34 27.80 69.80 Q26.11 67.26 23.06 67.39 Q20.02 67.51 19.19 64.57 Q18.36 61.64 15.43 60.81 Q12.49 59.98 12.61 56.94 Q12.74 53.89 10.20 52.20 Q7.66 50.51 8.72 47.65 Q9.78 44.79 7.89 42.39 Q6.00 40.00 7.89 37.61 Q9.78 35.21 8.72 32.35 Q7.66 29.49 10.20 27.80 Q12.74 26.11 12.61 23.06 Q12.49 20.02 15.43 19.19 Q18.36 18.36 19.19 15.43 Q20.02 12.49 23.06 12.61 Q26.11 12.74 27.80 10.20 Q29.49 7.66 32.35 8.72 Q35.21 9.78 37.61 7.89 Z" fill="url(#lz_rosette_g)" />
+            <circle class="lz-rosette-disc" cx="40" cy="40" r="24" fill="url(#lz_rosette_disc)" />
+            <circle class="lz-rosette-ring" cx="40" cy="40" r="27.5" pathLength="1" />
+            <path class="lz-rosette-check" d="M29.5 40.5l7 7 14-15" pathLength="1" />
+          </svg>
+          <%# Trois petites étincelles qui scintillent un peu à l'arrivée, puis restent discrètes (Kevin, 23/12 : la grande
+              étoile était trop grosse sur téléphone). Taille fixe en px : la même sur téléphone et sur ordinateur. %>
+          <span class="lz-twinkle lz-twinkle-1"><svg viewBox="0 0 24 24"><path d="M12 1.5c.5 5.6 4.9 10 10.5 10.5-5.6.5-10 4.9-10.5 10.5C11.5 16.9 7.1 12.5 1.5 12 7.1 11.5 11.5 7.1 12 1.5Z" /></svg></span>
+          <span class="lz-twinkle lz-twinkle-2"><svg viewBox="0 0 24 24"><path d="M12 1.5c.5 5.6 4.9 10 10.5 10.5-5.6.5-10 4.9-10.5 10.5C11.5 16.9 7.1 12.5 1.5 12 7.1 11.5 11.5 7.1 12 1.5Z" /></svg></span>
+          <span class="lz-twinkle lz-twinkle-3"><svg viewBox="0 0 24 24"><path d="M12 1.5c.5 5.6 4.9 10 10.5 10.5-5.6.5-10 4.9-10.5 10.5C11.5 16.9 7.1 12.5 1.5 12 7.1 11.5 11.5 7.1 12 1.5Z" /></svg></span>
+        </div>
+      <% else %>
+        <span class="lz-state-mark lz-state-mark-<%= state %>" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <% if state == 'done' %><path d="M20 6 9 17l-5-5" />
+            <% elsif state == 'declined' %><circle cx="12" cy="12" r="9" /><path d="m15 9-6 6" /><path d="m9 9 6 6" />
+            <% elsif state == 'waiting' %><path d="M5 22h14" /><path d="M5 2h14" /><path d="M17 22v-4.17a2 2 0 0 0-.59-1.41L12 12l-4.41 4.42A2 2 0 0 0 7 17.83V22" /><path d="M7 2v4.17a2 2 0 0 0 .59 1.41L12 12l4.41-4.42A2 2 0 0 0 17 6.17V2" />
+            <% else %><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            <% end %>
+          </svg>
+        </span>
+      <% end %>
+      <% if local_assigns[:status].present? %>
+        <p class="lz-stage-status"><%= status %></p>
+      <% end %>
+      <h1 id="lizont_status_title" class="lz-stage-title"><%= title %></h1>
+      <p class="lz-stage-lead"><%= message %></p>
+    </div>
+  </header>
+  <main class="lz-stage-card lz-state" aria-labelledby="lizont_status_title">
     <% if local_assigns[:quote].present? %>
       <blockquote class="lz-quote" dir="auto"><%= quote %></blockquote>
     <% end %>
-    <div class="lz-rule" role="presentation"></div>
+    <% if local_assigns[:document_card].present? %>
+      <%= document_card %>
+    <% end %>
     <dl class="lz-facts">
-      <div class="lz-fact"><dt>Document</dt><dd dir="auto"><%= document %></dd></div>
+      <% unless local_assigns[:document_card].present? %>
+        <div class="lz-fact"><dt>Document</dt><dd dir="auto"><%= document %></dd></div>
+      <% end %>
       <% Array(local_assigns[:facts]).each do |(k, v)| %>
         <% next if v.blank? %>
         <div class="lz-fact"><dt><%= k %></dt><dd dir="auto"><%= v %></dd></div>
@@ -26,9 +67,19 @@
     <% if local_assigns[:actions].present? %>
       <div class="lz-actions"><%= actions %></div>
     <% end %>
-    <% if local_assigns[:note].present? %>
-      <p class="lz-small"><%= note %></p>
-    <% end %>
   </main>
-  <%= render 'shared/attribution', link_path: '/start', account: local_assigns[:account] %>
+  <footer class="lz-stage-foot">
+    <% if state == 'done' %>
+      <%# Les mêmes garanties que l'invitation, en bas : la page de fin lui répond. %>
+      <ul class="lz-assure lz-assure-end">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Horodaté et scellé</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="m9 15 2 2 4-4" /></svg>Journal de preuves joint</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg>Exemplaire envoyé par e-mail</li>
+      </ul>
+    <% end %>
+    <% if local_assigns[:note].present? %>
+      <p class="lz-stage-note lz-stage-note-lead"><%= note %></p>
+    <% end %>
+    <%= render 'shared/attribution', link_path: '/start', account: local_assigns[:account] %>
+  </footer>
 </div>

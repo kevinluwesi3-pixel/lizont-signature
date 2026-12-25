@@ -1,0 +1,92 @@
+/* Lizont (#1202) : la couche de jetons de la page du signataire, chargée AVANT signature.css (layouts/form.html.erb).
+   Seul fichier où vivent les couleurs, les polices et le mouvement ; signature.css ne fait que les employer.
+   Les couleurs sont celles des e-mails de signature validés par Kevin le 05/12 (apps/web/lib/signature/mail-tokens.ts),
+   plus l'encre du stylo et les jetons du mouvement. */
+
+:root {
+  /* Les couleurs, une seule fois : celles des e-mails (MAIL_TOKENS), plus les trois états d'un champ. */
+  --lz-page: #F6F6F8;
+  --lz-card: #FFFFFF;
+  --lz-line: #E8E7EC;
+  --lz-line-strong: #D6D4DD;
+  --lz-ink: #1D1C22;
+  --lz-body: #3F3D47;
+  --lz-muted: #6E6B78;
+  --lz-faint: #8E8B98;
+  --lz-quote: #DCD9E3;
+  --lz-brand: #7C3AED;
+  --lz-brand-press: #6D28D9;
+  --lz-brand-tint: #F5F3FF;
+  --lz-brand-line: #DDD6FE;
+  --lz-on-brand: #FFFFFF;
+  --lz-done: #15803D;
+  --lz-danger: #D9122C;
+  --lz-scrim: rgba(29, 28, 34, 0.40);
+  --lz-shadow-card: 0 1px 2px rgba(29, 28, 34, 0.04);
+  --lz-shadow-page: 0 1px 2px rgba(29, 28, 34, 0.05), 0 12px 32px -12px rgba(29, 28, 34, 0.12);
+  --lz-shadow-float: 0 2px 6px rgba(29, 28, 34, 0.06), 0 24px 56px -16px rgba(29, 28, 34, 0.24);
+  --lz-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --lz-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* L'encre de la signature : un bleu nuit de stylo, jamais le noir pur (lizont_ink.js la lit). */
+  --lz-pen: #1F2440;
+  /* Le relief du bouton principal : un filet clair en haut, une ombre teintée de violet dessous. */
+  --lz-brand-hi: #8B5CF6;
+  --lz-brand-glow: rgba(124, 58, 237, 0.28);
+  --lz-brand-ring: rgba(124, 58, 237, 0.16);
+  --lz-hairline-hi: rgba(255, 255, 255, 0.22);
+  --lz-shadow-btn: 0 1px 1px rgba(29, 28, 34, 0.10), 0 2px 6px -1px var(--lz-brand-glow);
+  --lz-shadow-btn-hover: 0 1px 1px rgba(29, 28, 34, 0.10), 0 6px 16px -4px var(--lz-brand-glow);
+  --lz-shadow-soft: 0 1px 2px rgba(29, 28, 34, 0.06);
+  --lz-done-tint: #F0FDF4;
+  /* #1204 : la scène des pages du signataire (relevée chez Yousign) : un bandeau clair, un fond profond neutre (jamais
+     bleu nuit), la lueur violette à la ligne de partage, l'encre claire du fond. */
+  --lz-stage-top: #F2F1F6;
+  --lz-stage-deep: #17161B;
+  --lz-on-deep: #F3F2F7;
+  --lz-on-deep-muted: #A3A0AD;
+  --lz-deep-line: rgba(255, 255, 255, 0.10);
+  --lz-deep-glow: rgba(124, 58, 237, 0.34);
+  --lz-brand-on-deep: #C4B5FD;
+  --lz-danger-tint: #FEF1F2;
+  /* #1204 : la rosette du sceau (dégradé de la marque, disque clair, étincelle). */
+  --lz-rosette-a: #9F7AEA;
+  --lz-rosette-b: #5B21B6;
+  --lz-rosette-disc-a: #8B5CF6;
+  --lz-rosette-disc-b: #6D28D9;
+  --lz-spark: #F5C451;
+  --lz-shadow-rosette: 0 10px 24px -8px rgba(91, 33, 182, 0.55);
+  --lz-shadow-stage: 0 1px 2px rgba(23, 22, 27, 0.06), 0 32px 72px -28px rgba(23, 22, 27, 0.55);
+  --lz-shadow-sheet: 0 1px 2px rgba(23, 22, 27, 0.10), 0 14px 30px -12px rgba(23, 22, 27, 0.38);
+  --lz-done-ring: rgba(21, 128, 61, 0.18);
+  --lz-bar-glass: rgba(255, 255, 255, 0.92);
+  --lz-shadow-input: 0 1px 2px rgba(29, 28, 34, 0.04);
+  --lz-shadow-thumb: 0 1px 2px rgba(29, 28, 34, 0.08), 0 0 0 1px var(--lz-line);
+  /* Le masque de l'encre : opaque d'un côté, transparent de l'autre (lz-inked, lz-inking). */
+  --lz-mask-on: #000000;
+  /* Le mouvement (references feet-motion) : sorties rapides, entrées ease-out, rien au-dessus de 300 ms dans l'interface ;
+     seule l'encre, moment rare, prend son temps. */
+  --lz-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --lz-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --lz-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --lz-fast: 140ms;
+  --lz-base: 220ms;
+  --lz-ink-time: 1100ms;
+  --lz-side-w: 300px;
+  --lz-bar-h: 68px;
+}
+
+/* Les écritures de la signature tapée (polices libres hébergées dans fonts/, chargées par lizont_ink.js). */
+.lz-font-dancing-script .lz-font-sample { font-family: "Lizont Dancing Script", cursive; font-size: 28px; }
+.lz-font-caveat .lz-font-sample { font-family: "Lizont Caveat", cursive; font-size: 29px; }
+.lz-font-great-vibes .lz-font-sample { font-family: "Lizont Great Vibes", cursive; font-size: 28px; }
+.lz-font-sacramento .lz-font-sample { font-family: "Lizont Sacramento", cursive; font-size: 30px; }
+.lz-font-homemade-apple .lz-font-sample { font-family: "Lizont Homemade Apple", cursive; font-size: 20px; }
+.lz-font-mrs-saint-delafield .lz-font-sample { font-family: "Lizont Mrs Saint Delafield", cursive; font-size: 30px; }
+
+/* #1202 : l'aperçu de la signature posé dans les cadres du document (area.vue), dans l'écriture choisie. */
+.lz-preview-dancing-script { font-family: "Lizont Dancing Script", cursive; }
+.lz-preview-caveat { font-family: "Lizont Caveat", cursive; }
+.lz-preview-great-vibes { font-family: "Lizont Great Vibes", cursive; }
+.lz-preview-sacramento { font-family: "Lizont Sacramento", cursive; }
+.lz-preview-homemade-apple { font-family: "Lizont Homemade Apple", cursive; font-size: 30cqh !important; }
+.lz-preview-mrs-saint-delafield { font-family: "Lizont Mrs Saint Delafield", cursive; }

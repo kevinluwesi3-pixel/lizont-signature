@@ -1,0 +1,11 @@
+<%# Lizont (#1218) : la fin d'un signataire « Renforcé » vue SANS sa session (lien rouvert plus tard, ou transféré) :
+    « C'est signé », sans vignette du document ni bouton Télécharger ; l'exemplaire signé arrive par e-mail. %>
+<% lz_sender = LizontPage.sender_name(@submitter.submission, @submitter) %>
+<% lz_at = @submitter.completed_at || @submitter.submission.completed_at %>
+<%= render 'lizont/status', account: @submitter.account, state: 'done',
+           status: lz_at ? "Signé le #{LizontPage.fr_date(lz_at, @submitter.account.timezone)}" : 'Signé',
+           title: "C'est signé",
+           document: LizontPage.document_name(@submitter.submission),
+           message: "Ce document est signé. L'exemplaire signé arrive par e-mail à l'adresse du signataire.",
+           facts: [['De la part de', lz_sender]],
+           note: "Par sécurité, le document ne s'affiche pas depuis ce lien sans la vérification par code." %>

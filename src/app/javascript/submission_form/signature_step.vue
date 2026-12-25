@@ -6,13 +6,14 @@
     <!-- Lizont (#1010) : la fenêtre de signature refaite. Trois façons de signer en sélecteur segmenté à largeurs égales
          (Dessiner, Taper, Importer : seulement celles que le champ accepte), un pavé unique avec « Effacer », puis le
          bouton « Signer » du formulaire. Le moteur ne change pas : même canevas (SignaturePad), même signature tapée
-         (police Dancing Script dessinée sur le canevas), même envoi (submit plus bas, inchangé). Plus de code QR. -->
+         (#1202 : six écritures au choix, lizont_ink.js, dessinées sur le canevas), même envoi (submit plus bas). Plus de code QR.
+         #1202 : la même fenêtre remplit tous les cadres de signature du signataire et pose ses initiales (submitInitials). -->
     <header class="lz-sign-head">
       <h2 class="lz-sign-title">
-        Votre signature
+        Il ne vous reste plus qu'à signer
       </h2>
       <p class="lz-sign-sub">
-        Elle apparaîtra sur le document, à l'endroit prévu.
+        {{ placesText }}
       </p>
     </header>
     <div
@@ -64,6 +65,7 @@
         </button>
       </div>
       <div
+        ref="padEl"
         class="lz-pad select-none"
         :class="{ 'is-saved': hasSaved, 'is-typed': isTextSignature }"
       >
@@ -141,8 +143,21 @@
           {{ format === 'upload' ? 'Importer une autre image' : 'Refaire ma signature' }}
         </button>
       </div>
+      <!-- Lizont (#1202) : comme chez Yousign, la fenêtre montre d'abord la signature et le bouton ; le nom et les six
+           écritures s'ouvrent d'un clic (ouverts d'office si le nom manque). v-show : le champ reste dans la page,
+           la signature tapée le relit. -->
+      <button
+        v-if="isTextSignature && !hasSaved && !showWriting"
+        type="button"
+        class="lz-link lz-writing-toggle"
+        aria-expanded="false"
+        @click="openWriting"
+      >
+        Changer d'écriture ou de nom
+      </button>
       <div
         v-if="isTextSignature && !hasSaved"
+        v-show="showWriting"
         class="lz-field"
       >
         <label
@@ -153,12 +168,35 @@
           id="signature_text_input"
           ref="textInput"
           class="lz-input"
-          :required="field.required && !isSignatureStarted"
+          :required="field.required && !isSignatureStarted && showWriting"
           :placeholder="field.required ? 'Tapez votre nom' : 'Tapez votre nom (facultatif)'"
           type="text"
           autocomplete="name"
           @input="updateWrittenSignature"
         >
+      </div>
+      <!-- Lizont (#1202) : la bibliothèque d'écritures. Chaque carte écrit le nom tapé dans son écriture ; le choix est
+           gardé dans le navigateur et sert aussi aux initiales. -->
+      <div
+        v-if="isTextSignature && !hasSaved && showWriting"
+        class="lz-fonts"
+        role="radiogroup"
+        aria-label="Écriture de la signature"
+      >
+        <button
+          v-for="f in fonts"
+          :key="f.key"
+          type="button"
+          role="radio"
+          class="lz-font"
+          :class="['lz-font-' + f.key, { 'is-active': f.key === fontKey }]"
+          :aria-checked="f.key === fontKey ? 'true' : 'false'"
+          :title="f.label"
+          @click="setFont(f.key)"
+        >
+          <span class="lz-font-sample">{{ sampleText }}</span>
+          <span class="lz-font-label">{{ f.label }}</span>
+        </button>
       </div>
     </div>
     <select
@@ -222,13 +260,20 @@
       class="lz-sign-legal"
       dir="auto"
     >
-      En cliquant sur « Signer », vous signez ce document électroniquement.
+      En cliquant sur « Signer le document », vous signez électroniquement.{{ stampedText ? ' ' + stampedText : '' }}
       <a
         v-if="withDisclosure"
         href="https://www.docuseal.com/esign-disclosure"
         target="_blank"
         rel="noopener noreferrer"
       >{{ t('electronic_signature_disclosure') }}</a>
+    </p>
+    <p
+      v-if="lzError"
+      class="lz-sheet-alert"
+      role="alert"
+    >
+      {{ lzError }}
     </p>
   </div>
 </template>
@@ -242,8 +287,7 @@ import AppearsOn from './appears_on'
 import FileDropzone from './dropzone'
 import MarkdownContent from './markdown_content'
 import { v4 } from 'uuid'
-
-let fontLoadPromise = null
+import { SIGNATURE_FONTS, storedFontKey, saveFontKey, loadSignatureFont, loadAllSignatureFonts, drawTypedText, inkColor, inkOnce } from './lizont_ink'
 
 const scale = 3
 
@@ -266,6 +310,18 @@ export default {
     field: {
       type: Object,
       required: true
+    },
+    // #1202 : les cadres que cette signature remplit (signatures et initiales du signataire, form.vue lizontSignLast).
+    signGroup: {
+      type: Array,
+      required: false,
+      default: () => []
+    },
+    // #1202 : ce que le moteur pose seul pour ce signataire (form.vue lizontStamped) ; la fenêtre ne le dit que si c'est vrai.
+    stamped: {
+      type: Object,
+      required: false,
+      default: () => ({ date: false, mention: false })
     },
     values: {
       type: Object,
@@ -365,10 +421,39 @@ export default {
       isUsePreviousValue: true,
       isTextSignature: !this.signatureSrc && (!!this.signatureText || this.field.preferences?.format === 'typed' || this.field.preferences?.format === 'typed_or_upload'),
       mode: (!this.signatureSrc && (!!this.signatureText || ['typed', 'typed_or_upload'].includes(this.field.preferences?.format))) ? 'type' : 'draw',
-      uploadImageInputKey: Math.random().toString()
+      uploadImageInputKey: Math.random().toString(),
+      fontKey: storedFontKey(),
+      writingOpen: false,
+      lzError: '',
+      typedName: ''
     }
   },
   computed: {
+    placesText () {
+      const sig = this.signGroup.filter((f) => f.type === 'signature').length || 1
+      const ini = this.signGroup.filter((f) => f.type === 'initials').length
+      const parts = [sig === 1 ? 'le cadre de signature' : `les ${sig} cadres de signature`]
+
+      if (ini) parts.push(ini === 1 ? 'celui des initiales' : `les ${ini} cadres d'initiales`)
+
+      return `Voici votre signature. Elle remplira ${parts.join(' et ')} du document.`
+    },
+    fonts () {
+      return SIGNATURE_FONTS
+    },
+    showWriting () {
+      return this.writingOpen || !(this.submitter?.name || '').trim()
+    },
+    stampedText () {
+      if (this.stamped?.date && this.stamped?.mention) return 'La date et la mention sont posées pour vous.'
+      if (this.stamped?.date) return 'La date est posée pour vous.'
+      if (this.stamped?.mention) return 'La mention est posée pour vous.'
+
+      return ''
+    },
+    sampleText () {
+      return this.typedName || this.submitter.name || 'Votre nom'
+    },
     submitterSlug () {
       return this.submitter.slug
     },
@@ -437,11 +522,9 @@ export default {
     this.$nextTick(() => this.setCanvasSize())
 
     if (this.$refs.canvas) {
-      this.pad = new SignaturePad(this.$refs.canvas)
-
-      if (this.field.preferences?.color) {
-        this.pad.penColor = this.field.preferences.color
-      }
+      // Lizont (#1202) : un trait de stylo (plus fin au départ, plus plein dans la lenteur) à l'encre bleu nuit.
+      this.pad = new SignaturePad(this.$refs.canvas, { minWidth: 0.7, maxWidth: 2.6, velocityFilterWeight: 0.6 })
+      this.pad.penColor = this.field.preferences?.color || inkColor()
 
       this.pad.addEventListener('endStroke', () => {
         this.isSignatureStarted = true
@@ -569,17 +652,25 @@ export default {
       this.isSignatureStarted = false
     },
     loadFont () {
-      if (!fontLoadPromise) {
-        const font = new FontFace('Dancing Script', `url(${this.baseUrl}/fonts/DancingScript-Regular.otf) format("opentype")`)
+      // L'écriture choisie d'abord (le pavé en a besoin), puis les autres pour les cartes du choix.
+      const chosen = loadSignatureFont(this.fontKey)
 
-        fontLoadPromise = font.load().then((loadedFont) => {
-          document.fonts.add(loadedFont)
-        }).catch((error) => {
-          console.error('Font loading failed:', error)
-        })
+      chosen.then(() => loadAllSignatureFonts())
+
+      return chosen
+    },
+    async setFont (key) {
+      if (key === this.fontKey) return
+
+      this.fontKey = key
+      saveFontKey(key)
+
+      await loadSignatureFont(key)
+
+      if (this.$refs.textInput?.value) {
+        this.updateWrittenSignature({ target: this.$refs.textInput })
+        inkOnce(this.$refs.padEl)
       }
-
-      return fontLoadPromise
     },
     showQr () {
       this.isShowQr = true
@@ -637,40 +728,17 @@ export default {
 
       if (this.$refs.textInput) {
         this.$refs.textInput.value = ''
-        this.$refs.textInput.focus()
+        // #1202 : le nom effacé doit se voir pour se retaper (un champ caché et vide bloquerait l'envoi sans message).
+        this.writingOpen = true
+        this.$nextTick(() => this.$refs.textInput?.focus())
       }
     },
     updateWrittenSignature (e) {
       this.isSignatureStarted = !!e.target.value
+      this.typedName = e.target.value
 
-      const canvas = this.$refs.canvas
-      const context = canvas.getContext('2d')
-
-      const fontFamily = 'Dancing Script'
-      const initialFontSize = 44
-      const fontStyle = 'italic'
-      const fontWeight = ''
-
-      const setFontSize = (size) => {
-        context.font = `${fontStyle} ${fontWeight} ${size}px ${fontFamily}`
-      }
-
-      const adjustFontSizeToFit = (text, maxWidth, initialSize) => {
-        let size = initialSize
-
-        setFontSize(size)
-
-        while (context.measureText(text).width > maxWidth && size > 1) {
-          size -= 1
-          setFontSize(size)
-        }
-      }
-
-      adjustFontSizeToFit(e.target.value, canvas.width / scale, initialFontSize)
-
-      context.textAlign = 'center'
-      context.clearRect(0, 0, canvas.width / scale, canvas.height / scale)
-      context.fillText(e.target.value, canvas.width / 2 / scale, canvas.height / 2 / scale + 11)
+      // Lizont (#1202) : l'écriture choisie, posée sur le trait du pavé, à l'encre (lizont_ink.js).
+      drawTypedText(this.$refs.canvas, e.target.value, this.fontKey, scale)
     },
     toggleTextInput () {
       this.remove()
@@ -706,6 +774,7 @@ export default {
 
       if (this.$refs.textInput.value) {
         this.updateWrittenSignature({ target: this.$refs.textInput })
+        inkOnce(this.$refs.padEl)
       }
     },
     drawSignatureSrc () {
@@ -863,7 +932,69 @@ export default {
         return Promise.reject(error)
       })
     },
+    // #1202 : les initiales tirées du nom (« Client Essai » -> « CE »), écrites dans l'écriture choisie, envoyées comme
+    // une image d'initiales : le signataire signe une fois, ses cadres d'initiales se remplissent avec la signature.
+    async submitInitials () {
+      const name = (this.typedName || this.submitter?.name || '').trim()
+      const letters = name.split(/[\s-]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toLocaleUpperCase('fr-FR')
+
+      if (!letters) return null
+
+      await loadSignatureFont(this.fontKey)
+
+      const canvas = document.createElement('canvas')
+      const ratio = 3
+
+      canvas.width = 260 * ratio
+      canvas.height = 120 * ratio
+      canvas.getContext('2d').scale(ratio, ratio)
+      drawTypedText(canvas, letters, this.fontKey, ratio, { sizeFactor: 1.15, baseline: 0.66, margin: 16 })
+
+      const blob = await cropCanvasAndExportToPNG(canvas, { errorOnTooSmall: false })
+      const file = new File([blob], 'initials.png', { type: 'image/png' })
+
+      if (this.dryRun) {
+        const url = await new Promise((resolve) => {
+          const reader = new FileReader()
+
+          reader.onloadend = () => resolve(reader.result)
+          reader.readAsDataURL(file)
+        })
+        const attachment = { url, uuid: Math.random().toString() }
+
+        this.$emit('attached', attachment)
+
+        return attachment.uuid
+      }
+
+      const formData = new FormData()
+
+      formData.append('file', file)
+      formData.append('submitter_slug', this.submitterSlug)
+      formData.append('name', 'attachments')
+      formData.append('type', 'initials')
+
+      const resp = await fetch(this.baseUrl + `/s/${this.submitterSlug}/upload`, {
+        method: 'POST',
+        headers: { ...this.fetchOptions.headers },
+        body: formData
+      })
+
+      if (!resp.ok) return null
+
+      const attachment = await resp.json()
+
+      this.$emit('attached', attachment)
+
+      return attachment.uuid
+    },
+    openWriting () {
+      this.writingOpen = true
+      this.$nextTick(() => this.$refs.textInput?.focus())
+    },
     async submit () {
+      this.lzError = ''
+
       if (this.computedPrefillData) {
         return this.submitPrefillAttachment()
       }

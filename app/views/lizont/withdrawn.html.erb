@@ -1,0 +1,9 @@
+<%# Lizont (#1218) : un signataire « Renforcé » retiré de son groupe (« un seul suffit » : un autre membre a signé), sans
+    session : plus rien à signer. Ni le document ni le code ; la page d'état du signataire. %>
+<% lz_sender = LizontPage.sender_name(@submitter.submission, @submitter) %>
+<%= render 'lizont/status', account: @submitter.account, state: 'closed',
+           status: 'Plus requis',
+           title: "Vous n'avez plus rien à signer",
+           document: LizontPage.document_name(@submitter.submission),
+           message: "Une autre personne de votre groupe a signé ce document. Rien d'autre ne vous est demandé.",
+           facts: [['De la part de', lz_sender]] %>

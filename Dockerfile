@@ -27,7 +27,18 @@ FROM docuseal/docuseal:3.4.1
 # DATABASE_URL vient de Railway à l'exécution (variable du service, liée à Postgres) : rien de figé dans l'image.
 
 COPY app/controllers/api/lizont_templates_controller.rb /app/app/controllers/api/lizont_templates_controller.rb
+# #1222, #1229 : la délégation tranchée par Kevin et le retrait d'un membre d'un groupe (API), puis « Ce n'est pas moi
+# qui signe » depuis la page du signataire.
+COPY app/controllers/api/lizont_submitters_controller.rb /app/app/controllers/api/lizont_submitters_controller.rb
+COPY app/controllers/lizont_delegations_controller.rb /app/app/controllers/lizont_delegations_controller.rb
 COPY config/initializers/zz_lizont.rb /app/config/initializers/zz_lizont.rb
+# #1224 : les champs calculés. Le moteur ouvert les pose à 0 dans le PDF signé ; notre initialiseur les calcule
+# (grammaire fermée : nombres, + - * /, parenthèses ; jamais un eval). Les conditions, elles, sont déjà dans le moteur.
+COPY config/initializers/zz_lizont_formulas.rb /app/config/initializers/zz_lizont_formulas.rb
+# #1218 : le niveau « Renforcé » : la page demande un code reçu par e-mail (envoyé et jugé par Lizont) avant le document ;
+# le laissez-passer de la signature en personne ; le code natif de DocuSeal fermé.
+COPY config/initializers/zz_lizont_identity.rb /app/config/initializers/zz_lizont_identity.rb
+COPY app/controllers/lizont_identity_controller.rb /app/app/controllers/lizont_identity_controller.rb
 
 # Les pages du signataire dessinées par Lizont (#1005) : nos vues remplacent celles de l'image au même chemin (copies
 # de la 3.4.1 : à relire à chaque montée de version) ; la
@@ -46,7 +57,9 @@ COPY app/views/submit_form/expired.html.erb /app/app/views/submit_form/expired.h
 COPY app/views/submit_form/declined.html.erb /app/app/views/submit_form/declined.html.erb
 COPY app/views/submit_form/awaiting.html.erb /app/app/views/submit_form/awaiting.html.erb
 COPY app/views/submit_form/archived.html.erb /app/app/views/submit_form/archived.html.erb
+COPY app/views/submit_form/delegated.html.erb /app/app/views/submit_form/delegated.html.erb
 COPY app/views/submit_form/_decline_form.html.erb /app/app/views/submit_form/_decline_form.html.erb
+COPY app/views/submit_form/email_2fa.html.erb /app/app/views/submit_form/email_2fa.html.erb
 COPY app/views/lizont/ /app/app/views/lizont/
 # #1007 : le parcours du signataire (arrivée, colonne des étapes, barre du bas) : public/lizont/parcours.js lit
 # l'état du formulaire de DocuSeal sans jamais l'écrire.
