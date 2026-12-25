@@ -85,6 +85,12 @@
           @touchend.passive="unlockSwipe"
           @touchcancel.passive="unlockSwipe"
         />
+        <canvas
+          v-show="!hasSaved && mode === 'draw'"
+          ref="heat"
+          class="lz-pad-heat"
+          aria-hidden="true"
+        />
         <div
           v-if="!hasSaved && (isTextSignature || mode === 'upload')"
           class="lz-pad-cover"
@@ -92,7 +98,12 @@
         <span
           class="lz-pad-line"
           aria-hidden="true"
-        />
+        >
+          <span
+            ref="charge"
+            class="lz-pad-charge"
+          />
+        </span>
         <p
           v-if="!hasSaved && mode === 'draw' && !isSignatureStarted"
           class="lz-pad-hint"
@@ -114,7 +125,7 @@
           <span class="lz-pad-upload-note">PNG ou JPEG, signature sur fond clair</span>
         </div>
         <button
-          v-if="!hasSaved && isSignatureStarted"
+          v-if="!hasSaved && isSignatureStarted && !(isTextSignature && nameLocked)"
           type="button"
           class="lz-pad-clear"
           @click="clearPad"
@@ -153,11 +164,13 @@
         aria-expanded="false"
         @click="openWriting"
       >
-        Changer d'écriture ou de nom
+        {{ nameLocked ? "Changer d'écriture" : "Changer d'écriture ou de nom" }}
       </button>
+      <!-- #1312 : le nom de la signature tapée est celui que l'expéditeur a posé : il ne se change pas (comme chez
+           Yousign, en lecture seule) ; seul le choix de l'écriture reste. Le champ reste dans la page pour la relecture. -->
       <div
         v-if="isTextSignature && !hasSaved"
-        v-show="showWriting"
+        v-show="showWriting && !nameLocked"
         class="lz-field"
       >
         <label
@@ -172,6 +185,7 @@
           :placeholder="field.required ? 'Tapez votre nom' : 'Tapez votre nom (facultatif)'"
           type="text"
           autocomplete="name"
+          :readonly="nameLocked"
           @input="updateWrittenSignature"
         >
       </div>
@@ -260,7 +274,7 @@
       class="lz-sign-legal"
       dir="auto"
     >
-      En cliquant sur « Signer le document », vous signez électroniquement.{{ stampedText ? ' ' + stampedText : '' }}
+      En restant appuyé sur le bouton jusqu’au bout, vous signez électroniquement.{{ stampedText ? ' ' + stampedText : '' }}
       <a
         v-if="withDisclosure"
         href="https://www.docuseal.com/esign-disclosure"
@@ -287,6 +301,7 @@ import AppearsOn from './appears_on'
 import FileDropzone from './dropzone'
 import MarkdownContent from './markdown_content'
 import { v4 } from 'uuid'
+import { attachCharge } from './lizont_charge'
 import { SIGNATURE_FONTS, storedFontKey, saveFontKey, loadSignatureFont, loadAllSignatureFonts, drawTypedText, inkColor, inkOnce } from './lizont_ink'
 
 const scale = 3
@@ -441,6 +456,10 @@ export default {
     fonts () {
       return SIGNATURE_FONTS
     },
+    // #1312 : un nom posé par l'expéditeur ne se change pas dans la signature tapée.
+    nameLocked () {
+      return !!(this.submitter?.name || '').trim()
+    },
     showWriting () {
       return this.writingOpen || !(this.submitter?.name || '').trim()
     },
@@ -532,6 +551,11 @@ export default {
         this.$emit('start')
       })
 
+      // #1312 : le trait chaud, la lueur au repos et l'encre qui s'éteint, sur un calque (lizont_charge.js).
+      if (this.$refs.heat) {
+        this.charge = attachCharge({ pad: this.pad, canvas: this.$refs.canvas, heat: this.$refs.heat, padEl: this.$refs.padEl, charge: this.$refs.charge, minLength: 180 })
+      }
+
       this.intersectionObserver = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
           if (entry.isIntersecting) {
@@ -561,6 +585,7 @@ export default {
 
           const { width, height } = this.$refs.canvas
 
+          this.charge?.cancel(true)
           this.setCanvasSize()
 
           if (this.$refs.canvas.width !== width || this.$refs.canvas.height !== height) {
@@ -577,6 +602,7 @@ export default {
     }
   },
   beforeUnmount () {
+    this.charge?.destroy()
     this.intersectionObserver?.disconnect()
     this.resizeObserver?.disconnect()
     this.stopCheckSignature()
@@ -587,6 +613,7 @@ export default {
 
       const wasText = this.isTextSignature
 
+      this.charge?.cancel()
       this.mode = key
 
       if (key === 'type') {
@@ -599,6 +626,8 @@ export default {
       }
     },
     clearPad () {
+      if (this.mode === 'draw') this.charge?.erase()
+
       this.clear()
 
       if (this.mode === 'upload') this.uploadImageInputKey = Math.random().toString()

@@ -631,12 +631,15 @@
           v-if="(currentField.type !== 'payment' && currentField.type !== 'verification' && currentField.type !== 'kba') || submittedValues[currentField.uuid]"
           class="lz-sheet-actions"
         >
+          <!-- #1312 : sur la fenêtre de signature, on reste appuyé jusqu'à ce que le bouton soit plein (lizont_maintien.js). -->
           <button
             id="submit_form_button"
             ref="submitButton"
+            v-lz-hold="isSignatureSheet"
             type="submit"
             class="lz-btn lz-btn-primary lz-btn-block submit-form-button"
             :disabled="isButtonDisabled"
+            :aria-describedby="isSignatureSheet ? 'lz_hold_hint' : undefined"
           >
             <IconInnerShadowTop
               v-if="isSubmitting"
@@ -647,6 +650,14 @@
             />
             <span>{{ isSubmitting ? 'Un instant…' : lizontSubmitText }}</span>
           </button>
+          <p
+            v-if="isSignatureSheet"
+            id="lz_hold_hint"
+            class="lz-hold-hint"
+            aria-live="polite"
+          >
+            {{ lzHoldHint }}
+          </p>
           <div
             v-if="showFillAllRequiredFields"
             role="alert"
@@ -711,6 +722,8 @@ import { IconInnerShadowTop, IconArrowsDiagonal, IconWritingSign, IconArrowsDiag
 import AppearsOn from './appears_on'
 import i18n from './i18n'
 import { sanitizeUrl } from '@braintree/sanitize-url'
+import { attachHold } from './lizont_maintien'
+import { prefetchWave, waveToEnd, signWave } from './lizont_vague'
 
 if (typeof URL.canParse !== 'function') {
   URL.canParse = function (url, base) {
@@ -748,6 +761,39 @@ const isEmpty = (obj) => {
 
 export default {
   name: 'SubmissionForm',
+  // #1312 : le bouton qu'on garde enfoncé pour signer. La valeur dit s'il est actif (la fenêtre de signature seulement).
+  directives: {
+    lzHold: {
+      mounted (el, binding) {
+        const vm = binding.instance
+
+        el._lzHold = attachHold(el, {
+          onState: (state) => vm.lzHoldState(state),
+          // La vague de la librairie suit le maintien : elle se rassemble, se replie, ou part au bout (lizont_vague.js).
+          onHold: (p, firm) => {
+            if (p === 0) vm.lzWave?.arm(el)
+            vm.lzWave?.hold(p, firm, el)
+          },
+          onRelease: () => vm.lzWave?.release(),
+          // La validation : la décharge entière dans le pavé (discharge() sans argument ; une intensité de 0 à 1 sinon), puis la vague part pendant qu'elle s'éteint (environ 300 ms).
+          onDone: (rect) => {
+            vm.lzWaveFrom = rect
+            vm.$refs.currentStep?.charge?.discharge()
+            vm.lzLaunch = vm.lzWave?.launch(300) || null
+          }
+        })
+        el._lzHold.setActive(binding.value)
+        vm.lzHoldCtl = el._lzHold
+      },
+      updated (el, binding) {
+        if (binding.value !== binding.oldValue) el._lzHold?.setActive(binding.value)
+      },
+      beforeUnmount (el, binding) {
+        el._lzHold?.destroy()
+        if (binding.instance.lzHoldCtl === el._lzHold) binding.instance.lzHoldCtl = null
+      }
+    }
+  },
   components: {
     FieldAreas,
     AccessibilityAreas,
@@ -1098,6 +1144,9 @@ export default {
       isInvite: false,
       isFormVisible: this.expand !== false,
       hasLizontBar: !!document.getElementById('lz_cta'),
+      lzHold: 'idle',
+      lzWaveFrom: null,
+      lzLaunch: null,
       lizontRead: !document.getElementById('lz_cta'),
       showFillAllRequiredFields: false,
       currentStep: 0,
@@ -1169,11 +1218,22 @@ export default {
     lizontGate () {
       return !this.lizontRead && this.currentField?.type === 'signature' && !this.isFormVisible && !this.isCompleted
     },
+    lzHoldHint () {
+      if (this.lzHold === 'early') return 'Gardez le bouton enfoncé jusqu’au bout pour signer.'
+      if (this.lzHold === 'confirm') return 'Touchez une seconde fois pour confirmer votre signature.'
+
+      return 'Pour signer, gardez le bouton enfoncé environ une seconde (ou maintenez Espace ou Entrée).'
+    },
     isSignatureSheet () {
       return ['signature', 'initials'].includes(this.currentField?.type)
     },
     lizontSubmitText () {
-      if (this.isSignatureSheet) return 'Signer le document'
+      if (this.isSignatureSheet) {
+        if (this.lzHold === 'confirm') return 'Touchez encore pour signer'
+        if (this.lzHold === 'early') return 'Gardez appuyé jusqu’au bout'
+
+        return 'Restez appuyé pour signer'
+      }
       const text = this.submitButtonText
 
       return text === this.t('next') || text === this.t('submit') ? 'Continuer' : 'Terminer'
@@ -1385,6 +1445,29 @@ export default {
     }
   },
   watch: {
+    // #1312 : un envoi refusé (champ manquant, réseau) rend le bouton prêt ; la vague se précharge à l'ouverture.
+    isSubmitting (value) {
+      if (!value && !this.isCompleted) {
+        this.lzHoldCtl?.reset()
+
+        // L'envoi a échoué : la vague partie se replie, l'erreur s'affiche comme avant.
+        if (this.lzLaunch) {
+          this.lzWave?.abort()
+          this.lzLaunch = null
+        }
+      }
+    },
+    isFormVisible (value) {
+      if (value && this.isSignatureSheet && this.hasLizontBar) {
+        prefetchWave()
+        this.$nextTick(() => this.lzWave?.arm(this.$refs.submitButton))
+      } else if (!value && !this.isCompleted) {
+        this.lzWave?.disarm()
+      }
+    },
+    isSignatureSheet (value) {
+      if (value && this.isFormVisible && this.hasLizontBar) this.$nextTick(() => this.lzWave?.arm(this.$refs.submitButton))
+    },
     lizontGate: {
       immediate: true,
       handler (value) {
@@ -1419,11 +1502,15 @@ export default {
   },
   beforeUnmount () {
     screen?.orientation?.removeEventListener('change', this.onOrientationChange)
+    this.lzWave?.disarm()
 
     window.removeEventListener('keydown', this.onWindowKeydown)
   },
   mounted () {
     this.submittedValues = JSON.parse(JSON.stringify(this.values))
+
+    // #1312 : la vague du maintien (non réactive), préparée à l'ouverture de la fenêtre de signature.
+    this.lzWave = this.hasLizontBar ? signWave() : null
 
     screen?.orientation?.addEventListener('change', this.onOrientationChange)
 
@@ -1768,7 +1855,9 @@ export default {
       if (!first) return steps
 
       const format = first.preferences?.format || ''
-      const joins = (f) => f.required && (f.type === 'initials' || (f.type === 'signature' && (f.preferences?.format || '') === format))
+      // #1312 : les initiales ne se tapent jamais (Yousign : posées seules sur chaque page à la fin) : même facultatives,
+      // elles rejoignent le geste unique et sont tirées du nom.
+      const joins = (f) => f.type === 'initials' || (f.required && f.type === 'signature' && (f.preferences?.format || '') === format)
       const isSign = (step) => step.every(joins)
       const signSteps = steps.filter(isSign)
       const group = signSteps.flat().sort((a, b) => (a.type === 'signature' ? 0 : 1) - (b.type === 'signature' ? 0 : 1))
@@ -1797,7 +1886,7 @@ export default {
         const uuid = await this.$refs.currentStep.submitInitials()
 
         if (!uuid) {
-          this.$refs.currentStep.lzError = "Vos initiales n'ont pas pu être posées. Vérifiez votre connexion, puis touchez « Signer le document » à nouveau."
+          this.$refs.currentStep.lzError = "Vos initiales n'ont pas pu être posées. Vérifiez votre connexion, puis restez appuyé sur le bouton à nouveau."
 
           throw new Error('initials')
         }
@@ -2014,6 +2103,12 @@ export default {
 
       scroller.scrollBy({ top: Math.round(window.innerHeight * 0.8), behavior: reduce ? 'auto' : 'smooth' })
     },
+    lzHoldState (state) {
+      this.lzHold = state
+      clearTimeout(this.lzHoldTimer)
+
+      if (state === 'early') this.lzHoldTimer = setTimeout(() => { if (this.lzHold === 'early') this.lzHold = 'idle' }, 2600)
+    },
     minimizeForm () {
       this.isFormVisible = false
       this.isShowContinue = true
@@ -2034,6 +2129,28 @@ export default {
         }
       }
 
+      // #1312 : la vague est déjà partie du bouton à la fin du maintien : la page n'attend que la scène de fin.
+      if (this.completedRedirectUrl && this.lzLaunch) {
+        // La vraie page « C'est signé » est demandée tout de suite et glissée dans la vague, qui la révèle ; puis la page
+        // elle-même prend la place, sans ses entrées animées (lz=1) : rien ne change à l'œil, plus de temps mort.
+        const url = sanitizeUrl(this.completedRedirectUrl)
+        const scene = fetch(url, { credentials: 'same-origin' })
+          .then((r) => r.ok ? r.text() : '')
+          .then((html) => {
+            const stage = html && new DOMParser().parseFromString(html, 'text/html').querySelector('.lz-stage')
+
+            if (stage) this.lzWave?.showEnd(document.importNode(stage, true))
+          })
+          .catch(() => {})
+
+        await Promise.all([this.lzLaunch.covered, Promise.race([scene, new Promise((resolve) => setTimeout(resolve, 2500))])])
+        // Le temps que la page révélée finisse ses entrées (sceau, carte), puis la vraie page.
+        await new Promise((resolve) => setTimeout(resolve, 900))
+        window.location.href = url + (url.includes('?') ? '&' : '?') + 'lz=1'
+
+        return
+      }
+
       if (this.completedRedirectUrl) {
         // #1202 : le moment de la signature. La fenêtre se ferme, le document revient, l'encre remplit chaque cadre
         // (area.vue, événement lz-seal), puis la page « C'est signé ». Sans animation (préférence du système) : direct.
@@ -2050,6 +2167,18 @@ export default {
           window.dispatchEvent(new CustomEvent('lz-seal'))
 
           await new Promise((resolve) => setTimeout(resolve, 1500))
+
+          // #1312 : la vague part du bouton et emporte la page vers « C'est signé » (lizont_vague.js ; sans WebGL : rien).
+          let gone = false
+          const go = () => {
+            if (!gone) window.location.href = sanitizeUrl(this.completedRedirectUrl)
+            gone = true
+          }
+
+          await waveToEnd({ from: this.lzWaveFrom, onCovered: go })
+          go()
+
+          return
         }
 
         window.location.href = sanitizeUrl(this.completedRedirectUrl)

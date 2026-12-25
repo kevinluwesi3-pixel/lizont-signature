@@ -91,6 +91,12 @@
         @touchend.passive="unlockSwipe"
         @touchcancel.passive="unlockSwipe"
       />
+      <canvas
+        v-show="!hasSaved && mode === 'draw'"
+        ref="heat"
+        class="lz-pad-heat"
+        aria-hidden="true"
+      />
       <div
         v-if="!hasSaved && (!isDrawInitials || mode === 'upload')"
         class="lz-pad-cover"
@@ -98,7 +104,12 @@
       <span
         class="lz-pad-line"
         aria-hidden="true"
-      />
+      >
+        <span
+          ref="charge"
+          class="lz-pad-charge"
+        />
+      </span>
       <p
         v-if="!hasSaved && mode === 'draw' && !isInitialsStarted"
         class="lz-pad-hint"
@@ -180,6 +191,7 @@ import SignaturePad from 'signature_pad'
 import AppearsOn from './appears_on'
 import MarkdownContent from './markdown_content'
 import SignatureStep from './signature_step'
+import { attachCharge } from './lizont_charge'
 import { storedFontKey, loadSignatureFont, drawTypedText, inkColor, inkOnce } from './lizont_ink'
 
 const scale = 3
@@ -303,6 +315,11 @@ export default {
         this.$emit('start')
       })
 
+      // #1312 : le même calque que la signature (lizont_charge.js) ; des initiales sont courtes, la lueur vient plus tôt.
+      if (this.$refs.heat) {
+        this.charge = attachCharge({ pad: this.pad, canvas: this.$refs.canvas, heat: this.$refs.heat, padEl: this.$refs.padEl, charge: this.$refs.charge, minLength: 70 })
+      }
+
       this.intersectionObserver = new IntersectionObserver((entries, observer) => {
         entries.forEach(entry => {
           if (entry.isIntersecting) {
@@ -328,6 +345,7 @@ export default {
     }
   },
   beforeUnmount () {
+    this.charge?.destroy()
     this.intersectionObserver?.disconnect()
   },
   methods: {
@@ -339,6 +357,7 @@ export default {
 
       const wantsText = key === 'type'
 
+      this.charge?.cancel()
       this.mode = key
 
       if (wantsText === this.isDrawInitials) {
@@ -349,6 +368,8 @@ export default {
       }
     },
     clearPad () {
+      if (this.mode === 'draw') this.charge?.erase()
+
       this.clear()
 
       if (this.mode === 'upload') this.uploadImageInputKey = Math.random().toString()

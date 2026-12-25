@@ -63,6 +63,8 @@
   --lz-shadow-thumb: 0 1px 2px rgba(29, 28, 34, 0.08), 0 0 0 1px var(--lz-line);
   /* Le masque de l'encre : opaque d'un côté, transparent de l'autre (lz-inked, lz-inking). */
   --lz-mask-on: #000000;
+  /* Le pavé affiche l'encre telle quelle le jour ; la nuit, un filtre l'éclaircit à l'écran seulement (voir plus bas). */
+  --lz-pad-ink-filter: none;
   /* Le mouvement (references feet-motion) : sorties rapides, entrées ease-out, rien au-dessus de 300 ms dans l'interface ;
      seule l'encre, moment rare, prend son temps. */
   --lz-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -71,8 +73,130 @@
   --lz-fast: 140ms;
   --lz-base: 220ms;
   --lz-ink-time: 1100ms;
+  /* #1312 : le bouton qu'on garde enfoncé : le maintien dure --lz-hold-time (son liseré se retire en --lz-hold-release). */
+  --lz-hold-time: 1200ms;
+  --lz-hold-release: 260ms;
+  --lz-hold-edge: rgba(255, 255, 255, 0.85);
+  /* #1312 : le pavé de signature et ses effets (lizont_charge.js, signature.css). La surface est celle d'un trackpad ;
+     les effets se peignent sur deux calques (le trait frais dans le pavé, la décharge dans un calque fixe). Le jour, ils
+     se posent par-dessus (source-over) en violets denses ; la nuit, ils ajoutent de la lumière (lighter, puis screen
+     sur la page). */
+  --lz-fx-surface: linear-gradient(180deg, #FCFCFD 0%, #F2F1F5 100%);
+  --lz-fx-surface-edge: #DAD8E1;
+  --lz-fx-surface-inset: inset 0 1px 1px rgba(29, 28, 34, 0.05), inset 0 -1px 0 rgba(255, 255, 255, 0.85);
+  --lz-fx-mix: source-over;
+  --lz-fx-layer-blend: normal;
+  --lz-fx-glow: rgba(124, 58, 237, 0.82);
+  --lz-fx-glow-soft: rgba(124, 58, 237, 0.16);
+  --lz-fx-ember: #8B5CF6;
+  --lz-fx-ember-hot: #5B21B6;
+  --lz-fx-arc: #7C3AED;
+  --lz-fx-arc-core: #4C1D95;
+  --lz-fx-arc-halo: rgba(139, 92, 246, 0.28);
+  --lz-fx-rim: #7C3AED;
+  --lz-fx-rim-halo: rgba(124, 58, 237, 0.26);
+  --lz-fx-wash: rgba(124, 58, 237, 0.07);
+  --lz-fx-filament: rgba(124, 58, 237, 0.8);
+  --lz-fx-filament-glow: rgba(139, 92, 246, 0.45);
+  --lz-fx-filament-tip: #6D28D9;
+  --lz-fx-filament-time: 1400ms;
+  --lz-fx-filament-ease: cubic-bezier(0.5, 0, 0.3, 1);
+  /* #1312 : le filigrane « APERÇU » des cadres pré-remplis pendant la lecture (à l'écran seulement, jamais dans le PDF) :
+     le mot en diagonale, répété, très pâle, et un filet autour du cadre. Les pages du document restent claires, la nuit
+     comprise : un seul jeu de valeurs. */
+  --lz-watermark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='26'%3E%3Ctext x='32' y='16' text-anchor='middle' transform='rotate(-16 32 13)' font-family='Helvetica,Arial,sans-serif' font-size='7.5' font-weight='700' letter-spacing='0.8' fill='%237C3AED' fill-opacity='0.24'%3EAPER%C3%87U%3C/text%3E%3C/svg%3E");
+  --lz-apercu-frame: rgba(124, 58, 237, 0.32);
+  /* La scène de « C'est signé » (bandeau clair, fond profond) que la vague laisse derrière elle. */
+  --lz-wave-split: 58%;
+  --lz-wave-end: linear-gradient(180deg, var(--lz-stage-top) 0 var(--lz-wave-split), var(--lz-stage-deep) var(--lz-wave-split) 100%);
   --lz-side-w: 300px;
   --lz-bar-h: 68px;
+}
+
+/* #1312 : la NUIT suit l'appareil (navigateur, ou la vue web des apps qui suit le réglage du système) : aucun
+   interrupteur. Gris neutres (rouge = vert = bleu, jamais de bleu nuit), contraste miroir du jour, le violet remonte
+   d'un cran pour rester lisible ; la colonne de gauche, déjà sombre le jour, est de la même famille que la page.
+   Le DOCUMENT reste une feuille claire (c'est le contrat, il se lit tel qu'il sera signé) : ses jetons du jour sont
+   redonnés aux pages du document plus bas. L'encre du contrat (--lz-pen) ne change jamais : c'est elle qui part dans le
+   PDF ; le pavé ne fait que l'AFFICHER claire, par un filtre (--lz-pad-ink-filter), sans toucher à l'image envoyée. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --lz-page: #141414;
+    --lz-card: #1E1E1E;
+    --lz-line: #2B2B2B;
+    --lz-line-strong: #3B3B3B;
+    --lz-ink: #F2F2F2;
+    --lz-body: #CFCFCF;
+    --lz-muted: #A1A1A1;
+    --lz-faint: #808080;
+    --lz-quote: #3B3B3B;
+    --lz-brand: #8B5CF6;
+    --lz-brand-press: #7C3AED;
+    --lz-brand-tint: rgba(139, 92, 246, 0.14);
+    --lz-brand-line: rgba(139, 92, 246, 0.38);
+    --lz-done: #4ADE80;
+    --lz-danger: #FF5A6E;
+    --lz-scrim: rgba(0, 0, 0, 0.58);
+    --lz-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.40);
+    --lz-shadow-page: 0 1px 2px rgba(0, 0, 0, 0.40), 0 12px 32px -12px rgba(0, 0, 0, 0.60);
+    --lz-shadow-float: 0 2px 6px rgba(0, 0, 0, 0.45), 0 24px 56px -16px rgba(0, 0, 0, 0.70);
+    --lz-brand-hi: #A78BFA;
+    --lz-brand-glow: rgba(167, 139, 250, 0.30);
+    --lz-brand-ring: rgba(167, 139, 250, 0.24);
+    --lz-hairline-hi: rgba(255, 255, 255, 0.18);
+    --lz-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.50);
+    --lz-done-tint: rgba(74, 222, 128, 0.12);
+    --lz-stage-top: #1A1A1A;
+    --lz-stage-deep: #101010;
+    --lz-danger-tint: rgba(255, 90, 110, 0.12);
+    --lz-shadow-stage: 0 1px 2px rgba(0, 0, 0, 0.40), 0 32px 72px -28px rgba(0, 0, 0, 0.80);
+    --lz-shadow-sheet: 0 1px 2px rgba(0, 0, 0, 0.50), 0 14px 30px -12px rgba(0, 0, 0, 0.70);
+    --lz-bar-glass: rgba(30, 30, 30, 0.92);
+    --lz-shadow-input: 0 1px 2px rgba(0, 0, 0, 0.40);
+    --lz-pad-ink-filter: invert(1) grayscale(1) brightness(0.92);
+    --lz-fx-surface: linear-gradient(180deg, #252527 0%, #1A1A1C 100%);
+    --lz-fx-surface-edge: #343436;
+    --lz-fx-surface-inset: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px rgba(0, 0, 0, 0.22);
+    --lz-fx-mix: lighter;
+    --lz-fx-layer-blend: screen;
+    --lz-fx-glow: rgba(196, 181, 253, 0.9);
+    --lz-fx-glow-soft: rgba(139, 92, 246, 0.3);
+    --lz-fx-ember: #C4B5FD;
+    --lz-fx-ember-hot: #FFFFFF;
+    --lz-fx-arc: #A78BFA;
+    --lz-fx-arc-core: #FFFFFF;
+    --lz-fx-arc-halo: rgba(139, 92, 246, 0.4);
+    --lz-fx-rim: #C4B5FD;
+    --lz-fx-rim-halo: rgba(167, 139, 250, 0.38);
+    --lz-fx-wash: rgba(167, 139, 250, 0.12);
+    --lz-fx-filament: rgba(196, 181, 253, 0.95);
+    --lz-fx-filament-glow: rgba(167, 139, 250, 0.55);
+    --lz-fx-filament-tip: #FFFFFF;
+  }
+
+  /* Les pages du document gardent le jour : le contrat se lit et se signe sur une feuille claire. */
+  .lz-doc page-container {
+    color-scheme: light;
+    --lz-page: #F6F6F8;
+    --lz-card: #FFFFFF;
+    --lz-line: #E8E7EC;
+    --lz-line-strong: #D6D4DD;
+    --lz-ink: #1D1C22;
+    --lz-body: #3F3D47;
+    --lz-muted: #6E6B78;
+    --lz-faint: #8E8B98;
+    --lz-brand: #7C3AED;
+    --lz-brand-press: #6D28D9;
+    --lz-brand-tint: #F5F3FF;
+    --lz-brand-line: #DDD6FE;
+    --lz-brand-hi: #8B5CF6;
+    --lz-brand-glow: rgba(124, 58, 237, 0.28);
+    --lz-brand-ring: rgba(124, 58, 237, 0.16);
+    --lz-done: #15803D;
+    --lz-danger: #D9122C;
+    --lz-shadow-soft: 0 1px 2px rgba(29, 28, 34, 0.06);
+  }
 }
 
 /* Les écritures de la signature tapée (polices libres hébergées dans fonts/, chargées par lizont_ink.js). */

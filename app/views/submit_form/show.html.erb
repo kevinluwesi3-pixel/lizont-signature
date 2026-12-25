@@ -225,6 +225,8 @@
                     <% next if value.blank? %>
                     <%# #1202 : une mention posée par le moteur (« Lu et approuvé, le {{date}} ») se lit déjà datée pendant la lecture. %>
                     <% next if value.is_a?(String) && field['type'] != 'date' && value.include?('date}') && field['submitter_uuid'] != @submitter.uuid %>
+                    <%# #1312 : un cadre pré-rempli de CE signataire (mention, date posées au moment de signer) porte le filigrane « APERÇU ». %>
+                    <% lz_apercu = value.is_a?(String) && value.include?('date}') && field['submitter_uuid'] == @submitter.uuid %>
                     <% value = value.gsub(/\{\{?date\}\}?/, Time.current.in_time_zone(LizontMentionDate.zone(@submitter.account)).strftime('%d/%m/%Y')) if value.is_a?(String) && field['type'] != 'date' && value.include?('date}') %>
                     <% next if !field['readonly'] && field['submitter_uuid'] == @submitter.uuid %>
                     <% next if value == '{{date}}' && field['submitter_uuid'] != @submitter.uuid %>
@@ -232,6 +234,7 @@
                     <% next if field['conditions'].present? && field['submitter_uuid'] == @submitter.uuid %>
                     <% next if field.dig('preferences', 'formula').present? && field['submitter_uuid'] == @submitter.uuid %>
                     <%= render 'submissions/value', page_width: width, page_height: height, font_scale:, area:, field:, attachments_index: @attachments_index, value: field.dig('preferences', 'mask').present? ? TextUtils.mask_value(value, field.dig('preferences', 'mask')) : value, locale: @submitter.account.locale, timezone: LizontMentionDate.zone(@submitter.account), submitter: submitters_index[field['submitter_uuid']], with_signature_id: @form_configs[:with_signature_id], with_submitter_timezone: @form_configs[:with_submitter_timezone], with_timestamp_seconds: @form_configs[:with_timestamp_seconds], with_signature_id_reason: @form_configs[:with_signature_id_reason], with_signature_id_completed_at: @form_configs[:with_signature_id_completed_at] %>
+                    <% if lz_apercu %><div class="lz-apercu" aria-hidden="true" style="left: <%= area['x'].to_f * 100 %>%; top: <%= area['y'].to_f * 100 %>%; width: <%= area['w'].to_f * 100 %>%; height: <%= area['h'].to_f * 100 %>%"></div><% end %>
                   <% end %>
                 </div>
               </page-container>
@@ -297,4 +300,4 @@
   </dialog>
 <% end %>
 <%= render 'scripts/autosize_field' %>
-<script src="/lizont/parcours.js?v=5" defer></script>
+<script src="/lizont/parcours.js?v=6" defer></script>

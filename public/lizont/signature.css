@@ -776,9 +776,11 @@ submission-form { display: block; }
 .lz-pad {
   position: relative;
   margin: 12px 0 0;
-  border: 1px solid var(--lz-line-strong);
+  border: 1px solid var(--lz-fx-surface-edge);
   border-radius: 12px;
-  background: var(--lz-card);
+  /* #1312 : une surface de trackpad, claire et mate le jour, graphite la nuit, très légèrement creusée. */
+  background: var(--lz-fx-surface);
+  box-shadow: var(--lz-fx-surface-inset);
   overflow: hidden;
 }
 .lz-pad.is-saved { display: flex; align-items: center; justify-content: center; min-height: 140px; }
@@ -1072,3 +1074,133 @@ body.lz-sealing .lz-area-label { display: none; }
 .lz-code-submit { display: block; margin-top: 14px; }
 .lz-code-submit .lz-btn { width: 100%; height: 48px; }
 .lz-code-resend { margin-top: 14px; text-align: center; }
+
+/* #1312 : le pavé qui répond au trait (lizont_charge.js). Le calque du trait frais couvre le pavé sans jamais toucher le
+   canevas de la signature ; la décharge de la validation a son propre calque, fixe dans le document (il finit sa course
+   si la fenêtre se ferme), au-dessus de la vague. La nuit, les deux s'ajoutent à la page en lumière (screen). */
+.lz-pad-heat { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: var(--lz-fx-layer-blend); }
+.lz-fx-burst { position: fixed; z-index: 2147483100; pointer-events: none; mix-blend-mode: var(--lz-fx-layer-blend); }
+/* Au repos, une fois la signature assez longue : le fil de la ligne se trace de gauche à droite, une petite tête
+   lumineuse en avant, puis tout s'efface. Le fil est révélé (clip-path), la tête glisse au-dessus. */
+.lz-pad-charge { position: absolute; left: 0; right: 0; top: -4px; height: 9px; overflow: hidden; pointer-events: none; }
+.lz-pad-charge::before, .lz-pad-charge::after { content: ""; position: absolute; opacity: 0; }
+.lz-pad-charge::after {
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 1px;
+  background: var(--lz-fx-filament);
+  clip-path: inset(0 100% 0 0);
+}
+.lz-pad-charge::before {
+  top: 1px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--lz-fx-filament-tip), var(--lz-fx-filament-glow) 45%, transparent 70%);
+}
+.lz-pad-charge.is-running::after { animation: lz-fx-fil var(--lz-fx-filament-time) var(--lz-fx-filament-ease) both; }
+.lz-pad-charge.is-running::before { animation: lz-fx-tete var(--lz-fx-filament-time) var(--lz-fx-filament-ease) both; }
+@keyframes lz-fx-fil {
+  0% { clip-path: inset(0 100% 0 0); opacity: 1; }
+  70% { clip-path: inset(0 0 0 0); opacity: 1; }
+  100% { clip-path: inset(0 0 0 0); opacity: 0; }
+}
+@keyframes lz-fx-tete {
+  0% { left: 0; opacity: 0; }
+  8% { opacity: 1; }
+  70% { left: 100%; opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+
+/* #1312 : « Restez appuyé pour signer » (lizont_maintien.js). La vedette est la vague qui se rassemble sous le bouton
+   (lizont_vague.js) ; le bouton ne garde qu'un fin liseré clair, en bas, qui dit la durée du maintien (--lz-hold-p,
+   posé à chaque image) et se retire si l'on lâche trop tôt. */
+.lz-btn-hold { position: relative; overflow: hidden; isolation: isolate; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.lz-btn-hold::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 5px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--lz-hold-edge);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--lz-hold-release) var(--lz-ease-out);
+}
+.lz-btn-hold.is-holding::before { transform: scaleX(var(--lz-hold-p, 0)); transition: none; }
+.lz-btn-hold.is-held::before { transform: scaleX(1); transition: none; }
+.lz-btn-hold:disabled::before, .lz-btn-hold[disabled]::before { display: none; }
+/* La consigne, lue par les lecteurs d'écran (aria-describedby, aria-live) ; à l'écran, c'est le libellé qui change. */
+.lz-hold-hint {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* #1312 : le calque de la vague de fin (lizont_vague.js) : au-dessus de tout, sans prendre un clic ; la couleur de la page
+   « C'est signé » reste jusqu'à ce qu'elle arrive. */
+.lz-wave { position: fixed; inset: 0; z-index: 2147483000; display: grid; pointer-events: none; }
+.lz-wave-layer { grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.lz-wave-end { background: var(--lz-wave-end); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lz-pad-charge.is-running::before, .lz-pad-charge.is-running::after { animation: none; }
+  /* Le liseré reste : c'est la jauge du geste, pas un décor ; le retour se fait d'un coup. */
+  .lz-btn-hold::before { transition: none; }
+}
+
+/* #1312 (nuit) : le pavé affiche l'encre du contrat éclaircie par un filtre d'écran ; le canevas, lui, garde l'encre
+   sombre qui part dans le PDF (--lz-pen ne change pas). Le jour, --lz-pad-ink-filter vaut none. */
+.lz-pad-canvas, .lz-pad-image { filter: var(--lz-pad-ink-filter); }
+
+/* #1312 : la page « C'est signé » quand la vague vient de la révéler (lz=1) : ses entrées ont déjà joué dans la vague,
+   elle s'affiche dans son état final, sans rien rejouer. */
+.lz-arrived, .lz-arrived * { animation: none !important; }
+.lz-arrived .lz-rosette.is-fresh .lz-rosette-ring, .lz-arrived .lz-rosette.is-fresh .lz-rosette-check { stroke-dashoffset: 0; }
+.lz-wave-end { overflow: hidden; }
+
+/* #1312 : la fenêtre de signature, plus compacte (une mise à l'échelle d'environ 0,86 : largeur, marges, titres, bouton),
+   sans rien redessiner. Le pavé suit la largeur (rapport 2,6 inchangé). */
+.lz-sheet-dialog { width: min(448px, calc(100vw - 32px)); padding: 24px 24px 20px; border-radius: 14px; }
+.lz-sheet-dialog .lz-close { top: 12px; right: 12px; }
+.lz-sheet-dialog .lz-sign-title { font-size: 18px; line-height: 24px; }
+.lz-sheet-dialog .lz-sign-sub { font-size: 13px; line-height: 19px; }
+.lz-sheet-dialog .lz-segmented { margin-top: 16px; }
+.lz-sheet-dialog .lz-segmented-item { height: 30px; font-size: 13px; }
+.lz-sheet-dialog .lz-pad { margin-top: 10px; border-radius: 10px; }
+.lz-sheet-dialog .lz-sign-legal { margin-top: 12px; font-size: 11.5px; line-height: 17px; }
+.lz-sheet-dialog .lz-sheet-actions { margin-top: 14px; }
+.lz-sheet-dialog .lz-btn-block { height: 44px; font-size: 14px; }
+@media (max-width: 720px) {
+  .lz-sheet-dialog { padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); }
+  .lz-sheet-dialog .lz-sign-title { font-size: 17px; line-height: 23px; }
+}
+
+/* #1312 : sur ordinateur, la mention « Propulsé par DocuSeal · Sources » (obligatoire, AGPL) descend tout en bas de la
+   page : le document occupe la hauteur, le pied vient après lui, collé au bas. */
+@media (min-width: 721px) {
+  .lz-doc { display: flex; flex-direction: column; min-height: calc(100dvh - var(--lz-bar-h) - 140px); }
+  .lz-doc > .lz-foot { margin-top: auto; padding-top: 32px; }
+}
+
+/* #1312 : sur un grand écran, un document de plusieurs pages se lit en double page (deux pages par rangée) ; une seule
+   colonne sur téléphone et dans une fenêtre étroite. Le zoom élargit la double page comme la page seule. */
+@media (min-width: 1200px) {
+  .lz-doc:has(page-container + page-container) { max-width: calc(1240px * var(--lz-zoom, 1)); }
+  .lz-main:has(.lz-doc page-container + page-container) .lz-tools { max-width: 1240px; }
+  .lz-doc [id^="document-"]:has(page-container + page-container) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+  .lz-doc [id^="document-"] > .sr_only_content { grid-column: 1 / -1; }
+}
+
+/* #1312 : le filigrane « APERÇU » des cadres pré-remplis pendant la lecture (signature, initiales, mention, date), comme
+   chez Yousign : à l'écran seulement, il disparaît dès que la personne a signé (la page de fin, le PDF n'en ont pas). */
+.lz-area-preview-box, .lz-apercu {
+  background-image: var(--lz-watermark);
+  background-size: 64px 26px;
+  box-shadow: inset 0 0 0 1px var(--lz-apercu-frame);
+  border-radius: 3px;
+}
+.lz-apercu { position: absolute; pointer-events: none; }

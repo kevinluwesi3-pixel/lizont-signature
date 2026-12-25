@@ -35,6 +35,9 @@ COPY config/initializers/zz_lizont.rb /app/config/initializers/zz_lizont.rb
 # #1224 : les champs calculés. Le moteur ouvert les pose à 0 dans le PDF signé ; notre initialiseur les calcule
 # (grammaire fermée : nombres, + - * /, parenthèses ; jamais un eval). Les conditions, elles, sont déjà dans le moteur.
 COPY config/initializers/zz_lizont_formulas.rb /app/config/initializers/zz_lizont_formulas.rb
+# #1312 : le cadre de Lizont autour de chaque signature du PDF signé (nom, date, identifiant court, code QR vers
+# lizont.com/verifier, jamais d'e-mail), posé avant la signature numérique ; la ligne native (avec l'e-mail) éteinte.
+COPY config/initializers/zz_lizont_frame.rb /app/config/initializers/zz_lizont_frame.rb
 # #1218 : le niveau « Renforcé » : la page demande un code reçu par e-mail (envoyé et jugé par Lizont) avant le document ;
 # le laissez-passer de la signature en personne ; le code natif de DocuSeal fermé.
 COPY config/initializers/zz_lizont_identity.rb /app/config/initializers/zz_lizont_identity.rb

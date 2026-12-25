@@ -219,11 +219,15 @@
     if (!pages.length) return
     var mid = window.innerHeight / 2
     var current = 1
+    var tops = []
     for (var i = 0; i < pages.length; i++) {
       var r = pages[i].getBoundingClientRect()
+      tops.push(r.top)
       if (r.top <= mid) current = i + 1
     }
-    var text = 'Page ' + current + ' sur ' + pages.length
+    // #1312 : en double page, deux pages ont le même haut : « Pages 1 et 2 sur 4 ».
+    var pair = current > 1 && Math.abs(tops[current - 1] - tops[current - 2]) < 2
+    var text = pair ? 'Pages ' + (current - 1) + ' et ' + current + ' sur ' + pages.length : 'Page ' + current + ' sur ' + pages.length
     if (text !== lastPage) { lastPage = text; pageLabel.textContent = text }
   }
   document.addEventListener('scroll', function () { try { tickPage() } catch (e) {} }, { capture: true, passive: true })

@@ -6,7 +6,8 @@
     document_card (la carte du document signé avec Télécharger, #1202).
     Aucune donnée en HTML brut. %>
 <% state = local_assigns[:state] || 'done' %>
-<div class="lz-stage lz-page-state lz-state-<%= state %>">
+<%# #1312 : arrivée par la vague de la signature (lz=1) : la scène a déjà été montrée, la page ne rejoue pas ses entrées. %>
+<div class="lz-stage lz-page-state lz-state-<%= state %><%= ' lz-arrived' if params[:lz] == '1' %>">
   <header class="lz-stage-top">
     <div class="lz-stage-bar"><%= render 'lizont/brand' %></div>
     <div class="lz-stage-hero">
