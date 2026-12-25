@@ -789,12 +789,33 @@ submission-form { display: block; }
 .lz-pad-image { display: block; max-width: 100%; max-height: 180px; margin: 12px auto; }
 .lz-pad-cover { position: absolute; inset: 0; }
 .lz-pad-line { position: absolute; left: 24px; right: 24px; bottom: 26%; height: 1px; background: var(--lz-line-strong); pointer-events: none; }
+/* #1316 : en mode Dessiner, la ligne est une RAINURE creusée dans le pavé : c'est là que la charge court au lâcher. */
+.lz-pad.is-drawing .lz-pad-line {
+  height: var(--lz-groove-h);
+  margin-bottom: calc(var(--lz-groove-h) / -2);
+  border-radius: 999px;
+  background: var(--lz-groove);
+  box-shadow: var(--lz-groove-inset);
+}
 /* La croix du trait de signature, comme sur un contrat papier. */
-.lz-pad-line::before { content: "\00D7"; position: absolute; left: 0; bottom: 4px; font: 400 18px/1 var(--lz-font); color: var(--lz-faint); }
+.lz-pad-line::before { content: "\00D7"; position: absolute; left: 0; bottom: calc(100% + 3px); font: 400 18px/1 var(--lz-font); color: var(--lz-faint); }
 .lz-pad.is-typed .lz-pad-line::before { display: none; }
 .lz-pad-initials .lz-pad-line { left: 18%; right: 18%; }
+.lz-pad-initials.is-drawing .lz-pad-line { --lz-groove-h: 5px; }
 .lz-pad.is-saved .lz-pad-line { display: none; }
-.lz-pad-hint { position: absolute; left: 0; right: 0; bottom: calc(26% - 24px); margin: 0; text-align: center; font: 400 13px/18px var(--lz-font); color: var(--lz-faint); pointer-events: none; }
+.lz-pad-hint { position: absolute; left: 0; right: 0; bottom: calc(26% - 28px); margin: 0; text-align: center; font: 400 13px/18px var(--lz-font); color: var(--lz-faint); pointer-events: none; transition: opacity 120ms ease; }
+/* #1316 : la consigne se retire dès que le doigt touche le pavé. */
+.lz-pad.is-inking .lz-pad-hint { opacity: 0; }
+/* #1316 : « Signature prise », sous la rainure, une fois la charge passée (classe is-taken posée par lizont_charge.js). */
+.lz-pad-state {
+  position: absolute; left: 0; right: 0; bottom: calc(26% - 29px); margin: 0;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  font: 500 12.5px/18px var(--lz-font); color: var(--lz-pad-taken-text);
+  opacity: 0; transform: translateY(3px); pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+.lz-pad-state svg { width: 13px; height: 13px; flex: none; }
+.lz-pad.is-taken .lz-pad-state { opacity: 1; transform: none; transition: opacity 260ms var(--lz-ease-out), transform 260ms var(--lz-ease-out); }
 .lz-pad-upload { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--lz-card); }
 .lz-pad-upload-note { font: 400 13px/18px var(--lz-font); color: var(--lz-faint); }
 .lz-pad-clear {
@@ -948,6 +969,12 @@ submission-form { display: block; }
   .lz-bar-inner { padding: 0 16px; }
   .lz-bar-start { display: none; }
   .lz-bar-end { width: 100%; justify-content: space-between; }
+  /* #1316 : sur téléphone, le compte ou la consigne se replie sur deux lignes et le bouton garde sa place (à 440 px,
+     « Continuer la lecture » débordait de 89 px à droite). */
+  .lz-bar-end { gap: 12px; }
+  .lz-count { flex: 1 1 auto; min-width: 0; white-space: normal; font-size: 13px; line-height: 17px; }
+  .lz-cta { flex: none; }
+  .lz-wide-only { display: none; }
   .lz-bar .lz-btn { height: 44px; }
 
   .lz-sheet-dock, .lz-sheet-dialog {
@@ -1077,42 +1104,53 @@ body.lz-sealing .lz-area-label { display: none; }
 
 /* #1312 : le pavé qui répond au trait (lizont_charge.js). Le calque du trait frais couvre le pavé sans jamais toucher le
    canevas de la signature ; la décharge de la validation a son propre calque, fixe dans le document (il finit sa course
-   si la fenêtre se ferme), au-dessus de la vague. La nuit, les deux s'ajoutent à la page en lumière (screen). */
-.lz-pad-heat { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: var(--lz-fx-layer-blend); }
+   si la fenêtre se ferme), au-dessus de la vague. Le trait frais se pose normalement sur le pavé (sa couleur chaude couvre
+   l'encre, jour et nuit) ; la nuit, la décharge s'ajoute à la page en lumière (screen). */
+.lz-pad-heat { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: var(--lz-fx-pad-blend); }
 .lz-fx-burst { position: fixed; z-index: 2147483100; pointer-events: none; mix-blend-mode: var(--lz-fx-layer-blend); }
-/* Au repos, une fois la signature assez longue : le fil de la ligne se trace de gauche à droite, une petite tête
-   lumineuse en avant, puis tout s'efface. Le fil est révélé (clip-path), la tête glisse au-dessus. */
-.lz-pad-charge { position: absolute; left: 0; right: 0; top: -4px; height: 9px; overflow: hidden; pointer-events: none; }
-.lz-pad-charge::before, .lz-pad-charge::after { content: ""; position: absolute; opacity: 0; }
-.lz-pad-charge::after {
+/* #1316 : au lâcher (après un court repos, signature assez longue), la charge court dans la rainure de gauche à droite :
+   une bande de lumière (::after) qui traverse, suivie du remplissage (::before) qui reste, teinté, tant que la signature
+   n'est pas reprise. Pendant la course, la rainure luit et le pavé s'allume d'un liseré. */
+.lz-pad-charge { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.lz-pad-charge::before, .lz-pad-charge::after { content: ""; position: absolute; top: 0; bottom: 0; }
+.lz-pad-charge::before {
   left: 0;
   right: 0;
-  top: 4px;
-  height: 1px;
-  background: var(--lz-fx-filament);
+  border-radius: inherit;
+  background: var(--lz-groove-taken);
   clip-path: inset(0 100% 0 0);
+  opacity: 0;
+  transition: clip-path 240ms var(--lz-ease-out), opacity 240ms ease;
 }
-.lz-pad-charge::before {
-  top: 1px;
+.lz-pad-charge::after {
   left: 0;
-  width: 7px;
-  height: 7px;
-  margin-left: -3.5px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--lz-fx-filament-tip), var(--lz-fx-filament-glow) 45%, transparent 70%);
+  width: calc(var(--lz-fx-course-share) * 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--lz-fx-charge) 58%, var(--lz-fx-charge-core) 82%, transparent 100%);
+  transform: translateX(-100%);
+  opacity: 0;
 }
-.lz-pad-charge.is-running::after { animation: lz-fx-fil var(--lz-fx-filament-time) var(--lz-fx-filament-ease) both; }
-.lz-pad-charge.is-running::before { animation: lz-fx-tete var(--lz-fx-filament-time) var(--lz-fx-filament-ease) both; }
-@keyframes lz-fx-fil {
-  0% { clip-path: inset(0 100% 0 0); opacity: 1; }
-  70% { clip-path: inset(0 0 0 0); opacity: 1; }
-  100% { clip-path: inset(0 0 0 0); opacity: 0; }
+.lz-pad.is-charging .lz-pad-charge::before { animation: lz-fx-remplit var(--lz-fx-course-time) var(--lz-fx-course-ease) both; transition: none; }
+.lz-pad.is-charging .lz-pad-charge::after { animation: lz-fx-course var(--lz-fx-course-time) var(--lz-fx-course-ease) both; }
+.lz-pad.is-taken .lz-pad-charge::before { clip-path: inset(0 0 0 0); opacity: 1; }
+.lz-pad.is-charging .lz-pad-line { animation: lz-fx-rainure var(--lz-fx-course-time) ease-out both; }
+.lz-pad.is-charging { animation: lz-fx-pave var(--lz-fx-course-time) ease-out both; }
+@keyframes lz-fx-course {
+  0% { transform: translateX(-100%); opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translateX(calc(100% / var(--lz-fx-course-share))); opacity: 0; }
 }
-@keyframes lz-fx-tete {
-  0% { left: 0; opacity: 0; }
-  8% { opacity: 1; }
-  70% { left: 100%; opacity: 1; }
-  100% { left: 100%; opacity: 0; }
+/* Le remplissage suit la bande : son bord droit reste dans la partie claire de la bande (mêmes courbe et durée). */
+@keyframes lz-fx-remplit {
+  0% { clip-path: inset(0 116% 0 0); opacity: 1; }
+  100% { clip-path: inset(0 -24% 0 0); opacity: 1; }
+}
+@keyframes lz-fx-rainure {
+  0%, 100% { box-shadow: var(--lz-groove-inset); }
+  40% { box-shadow: var(--lz-groove-inset), 0 0 10px 0 var(--lz-fx-charge-halo); }
+}
+@keyframes lz-fx-pave {
+  0%, 100% { box-shadow: var(--lz-fx-surface-inset); border-color: var(--lz-fx-surface-edge); }
+  45% { box-shadow: var(--lz-fx-surface-inset), 0 0 0 3px var(--lz-fx-pad-ring), 0 0 18px -4px var(--lz-fx-charge-halo); border-color: var(--lz-fx-charge-edge); }
 }
 
 /* #1312 : « Restez appuyé pour signer » (lizont_maintien.js). La vedette est la vague qui se rassemble sous le bouton
@@ -1135,6 +1173,13 @@ body.lz-sealing .lz-area-label { display: none; }
 .lz-btn-hold.is-holding::before { transform: scaleX(var(--lz-hold-p, 0)); transition: none; }
 .lz-btn-hold.is-held::before { transform: scaleX(1); transition: none; }
 .lz-btn-hold:disabled::before, .lz-btn-hold[disabled]::before { display: none; }
+/* #1316 (variante B) : quand la charge a fini de courir dans la rainure, le bouton s'allume d'un éclat bref. */
+.lz-btn-awake { animation: lz-btn-eveil 720ms var(--lz-ease-out) both; }
+@keyframes lz-btn-eveil {
+  0% { filter: saturate(0.4) brightness(1.12); box-shadow: inset 0 1px 0 var(--lz-hairline-hi), 0 0 0 0 var(--lz-fx-charge-halo); }
+  35% { filter: none; box-shadow: inset 0 1px 0 var(--lz-hairline-hi), 0 0 0 5px var(--lz-fx-pad-ring), 0 6px 22px -6px var(--lz-fx-charge-halo); }
+  100% { box-shadow: inset 0 1px 0 var(--lz-hairline-hi), var(--lz-shadow-btn); }
+}
 /* La consigne, lue par les lecteurs d'écran (aria-describedby, aria-live) ; à l'écran, c'est le libellé qui change. */
 .lz-hold-hint {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -1147,9 +1192,11 @@ body.lz-sealing .lz-area-label { display: none; }
 .lz-wave-end { background: var(--lz-wave-end); }
 
 @media (prefers-reduced-motion: reduce) {
-  .lz-pad-charge.is-running::before, .lz-pad-charge.is-running::after { animation: none; }
+  .lz-pad.is-charging .lz-pad-charge::after, .lz-pad.is-charging .lz-pad-line, .lz-pad.is-charging { animation: none; }
+  .lz-pad-charge::before, .lz-pad-state { transition: none; }
   /* Le liseré reste : c'est la jauge du geste, pas un décor ; le retour se fait d'un coup. */
   .lz-btn-hold::before { transition: none; }
+  .lz-btn-awake { animation: none; }
 }
 
 /* #1312 (nuit) : le pavé affiche l'encre du contrat éclaircie par un filtre d'écran ; le canevas, lui, garde l'encre
@@ -1164,8 +1211,13 @@ body.lz-sealing .lz-area-label { display: none; }
 
 /* #1312 : la fenêtre de signature, plus compacte (une mise à l'échelle d'environ 0,86 : largeur, marges, titres, bouton),
    sans rien redessiner. Le pavé suit la largeur (rapport 2,6 inchangé). */
-.lz-sheet-dialog { width: min(448px, calc(100vw - 32px)); padding: 24px 24px 20px; border-radius: 14px; }
-.lz-sheet-dialog .lz-close { top: 12px; right: 12px; }
+/* #1316 : la largeur, les marges et l'arrondi de la fenêtre seulement là où elle flotte au centre (900 px et plus) ; en
+   dessous, c'est la feuille du bas, de bord à bord (voir @media (max-width: 899px)). Sans cette borne, la largeur de
+   448 px écrasait la feuille du téléphone : collée à gauche, 32 px de vide à droite. */
+@media (min-width: 900px) {
+  .lz-sheet-dialog { width: min(448px, calc(100vw - 32px)); padding: 24px 24px 20px; border-radius: 14px; }
+  .lz-sheet-dialog .lz-close { top: 12px; right: 12px; }
+}
 .lz-sheet-dialog .lz-sign-title { font-size: 18px; line-height: 24px; }
 .lz-sheet-dialog .lz-sign-sub { font-size: 13px; line-height: 19px; }
 .lz-sheet-dialog .lz-segmented { margin-top: 16px; }

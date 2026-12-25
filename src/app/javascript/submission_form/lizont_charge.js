@@ -1,8 +1,11 @@
-// Lizont (#1312) : le pavé de signature comme une petite scène de trackpad. Trois moments :
-//   1. pendant l'écriture, discret : le trait frais luit un instant sur un calque posé par-dessus, puis il ne reste que
-//      l'encre du canevas ; écrit vite, de rares étincelles partent de la pointe ;
-//   2. au repos, une fois la signature assez longue (minLength, en px de tracé), un filament de lumière parcourt une
-//      fois la ligne de signature (classe is-running sur l'élément `charge`, dessinée par signature.css) ;
+// Lizont (#1312, #1316) : le pavé de signature comme une petite scène de trackpad. Trois moments :
+//   1. pendant l'écriture : le trait frais sort CHAUD, de la couleur de la charge et un peu plus large que l'encre, sur
+//      un calque posé par-dessus, puis il refroidit en encre en moins d'une demi-seconde ; écrit vite, de rares
+//      étincelles partent de la pointe ;
+//   2. au lâcher du doigt, une fois la signature assez longue (minLength, en px de tracé) et après un court repos : la
+//      charge court dans la rainure de la ligne, de gauche à droite (classe is-charging sur le pavé), le pavé s'allume,
+//      quelques étincelles sortent au bout de la rainure, puis la rainure reste teintée et « Signature prise » s'écrit
+//      dessous (classe is-taken) ; un nouveau trait, « Effacer » ou un changement de mode la vident ;
 //   3. à la validation, discharge() : une décharge dans le pavé, sur un calque FIXE posé dans le document (il survit à
 //      la fermeture de la fenêtre) : le contour s'allume d'un coup, deux courants en font le tour, quelques éclairs fins
 //      le traversent, des étincelles jaillissent, retombent, rebondissent sur les bords et s'éteignent. Moins d'une
@@ -15,11 +18,15 @@
 import { touch as soundTouch, chime as soundChime, grain as soundGrain } from './lizont_son'
 
 const MAX_DPR = 2
-const TRAIL_LIFE = 420
+const HOT_LIFE = 460
+const HOT_HALO = 0.3
+const HOT_STEPS = 10
 const SPARK_SPEED = 2.1
 const SPARK_GAP = 70
 const MAX_WRITE_SPARKS = 10
-const REST_DELAY = 650
+const REST_DELAY = 480
+const COURSE_TIME = 820
+const END_SPARKS = 6
 const BURST_END = 900
 const BURST_GUARD = 1400
 const BURST_MARGIN = 28
@@ -29,6 +36,9 @@ const GHOST_LIFE = 280
 const TOKENS = {
   mix: '--lz-fx-mix',
   glow: '--lz-fx-glow',
+  hot: '--lz-fx-hot',
+  hotHalo: '--lz-fx-hot-halo',
+  courseTime: '--lz-fx-course-time',
   glowSoft: '--lz-fx-glow-soft',
   ember: '--lz-fx-ember',
   emberHot: '--lz-fx-ember-hot',
@@ -76,6 +86,9 @@ function palette () {
 
   Object.keys(TOKENS).forEach((key) => { p[key] = style.getPropertyValue(TOKENS[key]).trim() })
   if (p.mix !== 'lighter') p.mix = 'source-over'
+  if (!p.hot) p.hot = p.glow
+  if (!p.hotHalo) p.hotHalo = p.glowSoft
+  p.course = parseFloat(p.courseTime) || COURSE_TIME
 
   return p
 }
@@ -465,7 +478,9 @@ function burst (rect, radius, strength) {
   raf = frame(step)
 }
 
-export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 180 } = {}) {
+// Rappels (facultatifs) : onTaken quand la rainure est prise (course finie, ou tout de suite sans animation), onShort au
+// repos d'une signature trop courte pour la course, onCleared quand « Effacer » vide le pavé.
+export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 180, onTaken, onShort, onCleared } = {}) {
   const g = heat ? context(heat) : null
   const handlers = []
   let col = null
@@ -476,7 +491,10 @@ export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 18
   let drawing = null
   let lastSpark = 0
   let restTimer = 0
+  let courseTimers = []
   let lit = false
+  const inkWidth = clamp(Number(pad && pad.maxWidth) || 2.6, 1, 6)
+  const tell = (fn) => { try { if (typeof fn === 'function') fn() } catch (e) {} }
   let size = { w: 0, h: 0, ratio: 1 }
   let dead = false
 
@@ -559,23 +577,48 @@ export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 18
         }
       }
 
-      // Le trait frais : un halo large puis un fil, qui s'éteignent à des vitesses différentes.
-      trail = trail.filter((seg) => t - seg.t < TRAIL_LIFE)
+      // Le trait frais, chaud : la couleur de la charge par-dessus l'encre, un peu plus large qu'elle, qui refroidit
+      // (opacité 1 - âge², donc franche puis vite éteinte) ; un halo doux sur la toute fin du trait seulement. Les
+      // segments sont regroupés par paliers d'opacité en un seul chemin chacun : pas de perles aux jointures.
+      trail = trail.filter((seg) => t - seg.t < HOT_LIFE)
+      g.globalCompositeOperation = col.mix
+      g.strokeStyle = col.hotHalo
       trail.forEach((seg) => {
-        const k = 1 - (t - seg.t) / TRAIL_LIFE
+        const k = (t - seg.t) / HOT_LIFE
 
-        g.strokeStyle = col.glowSoft
-        g.lineWidth = seg.w * 2.6
-        g.globalAlpha = Math.pow(k, 1.4)
+        if (k >= HOT_HALO) return
+
+        g.lineWidth = seg.w * 3.4
+        g.globalAlpha = Math.pow(1 - k / HOT_HALO, 1.3)
         g.beginPath()
         g.moveTo(seg.x0, seg.y0)
         g.lineTo(seg.x1, seg.y1)
         g.stroke()
-        g.strokeStyle = col.glow
-        g.lineWidth = seg.w
-        g.globalAlpha = Math.pow(k, 2.4)
-        g.stroke()
       })
+      g.globalCompositeOperation = 'source-over'
+      g.strokeStyle = col.hot
+      g.lineWidth = inkWidth + 0.9
+
+      let step = -1
+      let open = false
+
+      trail.forEach((seg) => {
+        const k = (t - seg.t) / HOT_LIFE
+        const level = Math.min(HOT_STEPS - 1, Math.floor(k * HOT_STEPS))
+
+        if (level !== step) {
+          if (open) g.stroke()
+          step = level
+          open = true
+          g.globalAlpha = 1 - Math.pow((level + 0.5) / HOT_STEPS, 2)
+          g.beginPath()
+          g.moveTo(seg.x0, seg.y0)
+        }
+
+        g.lineTo(seg.x1, seg.y1)
+      })
+      if (open) g.stroke()
+      g.globalCompositeOperation = col.mix
 
       // Les étincelles de l'écriture : quelques-unes, vite éteintes, sans son.
       const dt = 16
@@ -609,7 +652,19 @@ export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 18
   function onDown (e) {
     try {
       if (dead || drawing || (e.pointerType === 'mouse' && e.button !== 0)) return
-      if (reduced() || !fit()) return
+
+      clearTimeout(restTimer)
+      lit = false
+      stopCourse()
+      if (padEl) padEl.classList.add('is-inking')
+
+      // Sans calque (mouvement réduit, pas de contexte 2D, pavé caché) : le geste est suivi sans rien peindre, pour que
+      // la rainure dise quand même « prise » au lâcher.
+      if (reduced() || !fit()) {
+        drawing = { id: e.pointerId, quiet: true }
+
+        return
+      }
 
       col = palette()
       soundTouch()
@@ -618,18 +673,17 @@ export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 18
 
       drawing = { id: e.pointerId, rect, x: 0, y: 0, t: clock() }
       ;[drawing.x, drawing.y] = localPoint(e)
-      clearTimeout(restTimer)
     } catch (err) {
       drawing = null
     }
   }
 
   function onMove (e) {
-    if (!drawing || e.pointerId !== drawing.id) return
+    if (!drawing || e.pointerId !== drawing.id || drawing.quiet) return
 
     try {
       if (reduced()) {
-        drawing = null
+        drawing.quiet = true
 
         return
       }
@@ -686,22 +740,76 @@ export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 18
     }
   }
 
-  function stopFilament () {
-    if (charge) charge.classList.remove('is-running')
+  function clearCourse () {
+    courseTimers.forEach((id) => clearTimeout(id))
+    courseTimers = []
   }
 
-  function runFilament () {
-    if (!charge || reduced()) return
+  // Vider la rainure : un nouveau trait, Effacer, un autre mode. Le remplissage se retire en douceur (transition CSS).
+  function stopCourse () {
+    clearCourse()
+    if (padEl) padEl.classList.remove('is-charging', 'is-taken')
+  }
 
-    charge.classList.remove('is-running')
-    void charge.offsetWidth
-    charge.classList.add('is-running')
+  // Les étincelles du bout de la rainure, lancées vers le haut et la droite, sur le calque du trait frais.
+  function endSparks () {
+    try {
+      if (!charge || !heat || !g || reduced() || !fit()) return
+
+      const cr = charge.getBoundingClientRect()
+      const hr = heat.getBoundingClientRect()
+
+      if (!cr.width) return
+
+      const x = cr.right - hr.left - 2
+      const y = cr.top - hr.top + cr.height / 2
+
+      for (let i = 0; i < END_SPARKS; i++) {
+        const a = -Math.PI * (0.18 + Math.random() * 0.5)
+        const v = 0.1 + Math.random() * 0.17
+
+        sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: 0.8 + Math.random() * 0.8, age: 0, life: 300 + Math.random() * 220 })
+      }
+
+      soundGrain(0.45, 0.7)
+      startLoop()
+    } catch (e) {}
+  }
+
+  // La charge court dans la rainure (is-charging), puis la rainure garde sa teinte et l'état s'écrit (is-taken). Mouvement
+  // réduit : l'état final tout de suite, sans course ni étincelle.
+  function runCourse () {
+    if (!padEl) return
+
+    clearCourse()
+    padEl.classList.remove('is-charging', 'is-taken')
+
+    if (reduced()) {
+      padEl.classList.add('is-taken')
+      tell(onTaken)
+
+      return
+    }
+
+    const p = col || palette()
+    const time = clamp(p.course || COURSE_TIME, 300, 2000)
+
+    void padEl.offsetWidth
+    padEl.classList.add('is-charging')
+    courseTimers.push(setTimeout(endSparks, time * 0.74))
+    courseTimers.push(setTimeout(() => {
+      if (dead || !padEl) return
+      padEl.classList.add('is-taken')
+      padEl.classList.remove('is-charging')
+      tell(onTaken)
+    }, time))
   }
 
   function onUp (e) {
     if (!drawing || (e && e.pointerId !== drawing.id)) return
 
     drawing = null
+    if (padEl) padEl.classList.remove('is-inking')
     clearTimeout(restTimer)
     restTimer = setTimeout(() => {
       if (dead || drawing) return
@@ -710,22 +818,31 @@ export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 18
 
       if (length < minLength) {
         lit = false
+        tell(onShort)
 
         return
       }
 
       if (!lit) {
         lit = true
-        runFilament()
+        runCourse()
       }
     }, REST_DELAY)
   }
 
-  function cancel (force = false) {
+  // keep : garder la rainure prise (la validation part avec elle) ; sinon elle se vide.
+  function cancel (force = false, keep = false) {
     try {
       drawing = null
       clearTimeout(restTimer)
-      stopFilament()
+      if (padEl) padEl.classList.remove('is-inking')
+
+      if (keep) {
+        clearCourse()
+      } else {
+        lit = false
+        stopCourse()
+      }
 
       if (force) {
         trail = []
@@ -738,6 +855,8 @@ export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 18
   }
 
   function erase () {
+    tell(onCleared)
+
     try {
       cancel(false)
       lit = false
@@ -783,7 +902,7 @@ export function attachCharge ({ pad, canvas, heat, padEl, charge, minLength = 18
 
       const s = typeof strength === 'number' && isFinite(strength) ? clamp(strength, 0, 1) : 1
 
-      cancel(true)
+      cancel(true, true)
 
       const target = padEl || heat
 

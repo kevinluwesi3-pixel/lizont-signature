@@ -96,11 +96,26 @@
   --lz-fx-rim: #7C3AED;
   --lz-fx-rim-halo: rgba(124, 58, 237, 0.26);
   --lz-fx-wash: rgba(124, 58, 237, 0.07);
-  --lz-fx-filament: rgba(124, 58, 237, 0.8);
-  --lz-fx-filament-glow: rgba(139, 92, 246, 0.45);
-  --lz-fx-filament-tip: #6D28D9;
-  --lz-fx-filament-time: 1400ms;
-  --lz-fx-filament-ease: cubic-bezier(0.5, 0, 0.3, 1);
+  /* #1316 : le trait frais sort chaud (--lz-fx-hot, par-dessus l'encre, puis il refroidit) ; la ligne du pavé est une
+     rainure ; au lâcher, la charge la traverse en --lz-fx-course-time (bande de --lz-fx-course-share de sa longueur ;
+     le remplissage de signature.css est réglé pour 0,4), puis la rainure reste teintée (--lz-groove-taken). Le calque du
+     trait frais se pose normalement sur le pavé, jour et nuit (--lz-fx-pad-blend) : la couleur chaude couvre l'encre. */
+  --lz-fx-hot: #7C3AED;
+  --lz-fx-hot-halo: rgba(124, 58, 237, 0.20);
+  --lz-fx-pad-blend: normal;
+  --lz-groove-h: 6px;
+  --lz-groove: #E6E4EC;
+  --lz-groove-inset: inset 0 1px 1.5px rgba(29, 28, 34, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.75);
+  --lz-groove-taken: linear-gradient(90deg, rgba(124, 58, 237, 0.30), rgba(124, 58, 237, 0.55));
+  --lz-fx-charge: rgba(124, 58, 237, 0.92);
+  --lz-fx-charge-core: #DDD6FE;
+  --lz-fx-charge-halo: rgba(124, 58, 237, 0.38);
+  --lz-fx-charge-edge: rgba(124, 58, 237, 0.55);
+  --lz-fx-pad-ring: rgba(124, 58, 237, 0.10);
+  --lz-fx-course-time: 820ms;
+  --lz-fx-course-share: 0.4;
+  --lz-fx-course-ease: cubic-bezier(0.62, 0.04, 0.24, 1);
+  --lz-pad-taken-text: #6D28D9;
   /* #1312 : le filigrane « APERÇU » des cadres pré-remplis pendant la lecture (à l'écran seulement, jamais dans le PDF) :
      le mot en diagonale, répété, très pâle, et un filet autour du cadre. Les pages du document restent claires, la nuit
      comprise : un seul jeu de valeurs. */
@@ -170,9 +185,17 @@
     --lz-fx-rim: #C4B5FD;
     --lz-fx-rim-halo: rgba(167, 139, 250, 0.38);
     --lz-fx-wash: rgba(167, 139, 250, 0.12);
-    --lz-fx-filament: rgba(196, 181, 253, 0.95);
-    --lz-fx-filament-glow: rgba(167, 139, 250, 0.55);
-    --lz-fx-filament-tip: #FFFFFF;
+    --lz-fx-hot: #B9A3FF;
+    --lz-fx-hot-halo: rgba(167, 139, 250, 0.34);
+    --lz-groove: #111112;
+    --lz-groove-inset: inset 0 1px 2px rgba(0, 0, 0, 0.70), inset 0 -1px 0 rgba(255, 255, 255, 0.07);
+    --lz-groove-taken: linear-gradient(90deg, rgba(167, 139, 250, 0.32), rgba(167, 139, 250, 0.62));
+    --lz-fx-charge: rgba(167, 139, 250, 0.96);
+    --lz-fx-charge-core: #FFFFFF;
+    --lz-fx-charge-halo: rgba(167, 139, 250, 0.50);
+    --lz-fx-charge-edge: rgba(167, 139, 250, 0.60);
+    --lz-fx-pad-ring: rgba(167, 139, 250, 0.14);
+    --lz-pad-taken-text: #C4B5FD;
   }
 
   /* Les pages du document gardent le jour : le contrat se lit et se signe sur une feuille claire. */

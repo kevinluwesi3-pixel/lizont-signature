@@ -67,6 +67,29 @@ export function loadAllSignatureFonts () {
   return Promise.all(SIGNATURE_FONTS.map((f) => loadSignatureFont(f.key)))
 }
 
+// #1316 : les autres écritures (environ 330 ko) ne servent qu'aux cartes de « Taper ». Elles partent après le
+// chargement de la page, quand le navigateur est libre, pour ne pas retarder le document (mesuré : 1,3 s de plus en 4G
+// quand la signature est la première étape). « Taper » touché avant : loadAllSignatureFonts() les demande tout de suite.
+let idleQueued = null
+
+export function loadAllSignatureFontsWhenIdle () {
+  if (idleQueued) return idleQueued
+
+  idleQueued = new Promise((resolve) => {
+    const go = () => {
+      const run = () => resolve(loadAllSignatureFonts())
+
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 2500 })
+      else setTimeout(run, 600)
+    }
+
+    if (document.readyState === 'complete') go()
+    else window.addEventListener('load', go, { once: true })
+  })
+
+  return idleQueued
+}
+
 // Écrit `text` au centre du canevas, posé sur la ligne de base du pavé (74 % de la hauteur, comme le trait gris de
 // signature.css) et réduit jusqu'à tenir dans la largeur moins une marge. `scale` = la densité du canevas.
 export function drawTypedText (canvas, text, key, scale, { baseline = 0.72, margin = 32, sizeFactor = 1 } = {}) {

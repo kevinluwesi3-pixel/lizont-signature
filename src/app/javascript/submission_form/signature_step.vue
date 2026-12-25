@@ -67,7 +67,7 @@
       <div
         ref="padEl"
         class="lz-pad select-none"
-        :class="{ 'is-saved': hasSaved, 'is-typed': isTextSignature }"
+        :class="{ 'is-saved': hasSaved, 'is-typed': isTextSignature, 'is-drawing': !hasSaved && mode === 'draw' }"
       >
         <img
           v-if="hasSaved"
@@ -110,6 +110,26 @@
           aria-hidden="true"
         >
           Dessinez ici, au doigt ou à la souris
+        </p>
+        <p
+          v-if="!hasSaved && mode === 'draw'"
+          class="lz-pad-state"
+          aria-hidden="true"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M3.5 8.4 6.6 11.3 12.5 4.9"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          Signature prise
         </p>
         <div
           v-if="!hasSaved && mode === 'upload' && !isSignatureStarted"
@@ -302,7 +322,7 @@ import FileDropzone from './dropzone'
 import MarkdownContent from './markdown_content'
 import { v4 } from 'uuid'
 import { attachCharge } from './lizont_charge'
-import { SIGNATURE_FONTS, storedFontKey, saveFontKey, loadSignatureFont, loadAllSignatureFonts, drawTypedText, inkColor, inkOnce } from './lizont_ink'
+import { SIGNATURE_FONTS, storedFontKey, saveFontKey, loadSignatureFont, loadAllSignatureFonts, loadAllSignatureFontsWhenIdle, drawTypedText, inkColor, inkOnce } from './lizont_ink'
 
 const scale = 3
 
@@ -427,10 +447,12 @@ export default {
       default: ''
     }
   },
-  emits: ['attached', 'update:model-value', 'start', 'minimize', 'update:reason'],
+  emits: ['attached', 'update:model-value', 'start', 'minimize', 'update:reason', 'charged'],
   data () {
     return {
       isSignatureStarted: false,
+      // #1316 (variante B) : en mode Dessiner, le bouton attend la fin de la charge, la première fois (Effacer la remet).
+      chargeReady: false,
       isShowQr: false,
       isOtherReason: false,
       isUsePreviousValue: true,
@@ -444,6 +466,11 @@ export default {
     }
   },
   computed: {
+    // #1316 (variante B) : le bouton attend la fin de la charge en mode Dessiner (une fois prise, la signature peut être
+    // reprise sans le rééteindre ; Effacer le remet en attente).
+    waitsForCharge () {
+      return this.mode === 'draw' && !this.hasSaved && this.isSignatureStarted && !this.chargeReady
+    },
     placesText () {
       const sig = this.signGroup.filter((f) => f.type === 'signature').length || 1
       const ini = this.signGroup.filter((f) => f.type === 'initials').length
@@ -553,7 +580,17 @@ export default {
 
       // #1312 : le trait chaud, la lueur au repos et l'encre qui s'éteint, sur un calque (lizont_charge.js).
       if (this.$refs.heat) {
-        this.charge = attachCharge({ pad: this.pad, canvas: this.$refs.canvas, heat: this.$refs.heat, padEl: this.$refs.padEl, charge: this.$refs.charge, minLength: 180 })
+        this.charge = attachCharge({
+          pad: this.pad,
+          canvas: this.$refs.canvas,
+          heat: this.$refs.heat,
+          padEl: this.$refs.padEl,
+          charge: this.$refs.charge,
+          minLength: 180,
+          onTaken: () => this.markChargeReady(),
+          onShort: () => this.markChargeReady(),
+          onCleared: () => { this.chargeReady = false }
+        })
       }
 
       this.intersectionObserver = new IntersectionObserver((entries) => {
@@ -608,6 +645,12 @@ export default {
     this.stopCheckSignature()
   },
   methods: {
+    markChargeReady () {
+      if (this.chargeReady) return
+
+      this.chargeReady = true
+      this.$emit('charged')
+    },
     setMode (key) {
       if (key === this.mode) return
 
@@ -617,6 +660,7 @@ export default {
       this.mode = key
 
       if (key === 'type') {
+        loadAllSignatureFonts()
         if (!wasText) this.toggleTextInput()
       } else if (wasText) {
         this.toggleTextInput()
@@ -681,10 +725,11 @@ export default {
       this.isSignatureStarted = false
     },
     loadFont () {
-      // L'écriture choisie d'abord (le pavé en a besoin), puis les autres pour les cartes du choix.
+      // L'écriture choisie d'abord (le pavé en a besoin), puis les autres pour les cartes du choix, une fois la page
+      // chargée et le navigateur libre (#1316).
       const chosen = loadSignatureFont(this.fontKey)
 
-      chosen.then(() => loadAllSignatureFonts())
+      chosen.then(() => loadAllSignatureFontsWhenIdle())
 
       return chosen
     },

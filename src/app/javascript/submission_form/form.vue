@@ -170,10 +170,10 @@
       type="button"
       class="lz-btn lz-btn-primary"
       :class="{ 'lz-btn-reading': lizontGate }"
-      @click.prevent="lizontGate ? lizontReadOn() : [isFormVisible = true, $nextTick(() => scrollIntoField(currentField))]"
+      @click.prevent="lizontGate ? lizontReadOn() : openFromBar()"
     >
       <template v-if="['initials', 'signature'].includes(currentField.type) && lizontGate">
-        Continuer la lecture
+        Continuer<span class="lz-wide-only"> la lecture</span>
         <svg
           class="lz-btn-icon"
           viewBox="0 0 24 24"
@@ -538,6 +538,7 @@
             @update:reason="values[currentField.preferences?.reason_field_uuid] = $event"
             @attached="attachments.push($event)"
             @start="scrollIntoField(currentField)"
+            @charged="wakeSubmitButton"
             @minimize="minimizeForm"
           />
           <InitialsStep
@@ -1332,6 +1333,8 @@ export default {
         return this.isSubmitting ||
         (this.currentField.required && ['image', 'file', 'multiple'].includes(this.currentField.type) && !this.values[this.currentField.uuid]?.length) ||
         (this.currentField.required && this.currentField.type === 'signature' && !this.values[this.currentField.uuid]?.length && this.$refs.currentStep && !this.$refs.currentStep.isSignatureStarted) ||
+        // #1316 (variante B) : en mode Dessiner, le bouton s'allume quand la charge a fini de courir dans la rainure.
+        (this.currentField.type === 'signature' && this.$refs.currentStep && this.$refs.currentStep.waitsForCharge) ||
         (this.currentField.required && this.currentField.type === 'initials' && !this.values[this.currentField.uuid]?.length && this.$refs.currentStep && !this.$refs.currentStep.isInitialsStarted)
       } else {
         return false
@@ -1639,6 +1642,19 @@ export default {
     })
   },
   methods: {
+    // #1316 (variante B) : le bouton s'allume au bout de la charge, d'un éclat bref (classe retirée après l'animation).
+    wakeSubmitButton () {
+      this.$nextTick(() => {
+        const btn = this.$refs.submitButton
+
+        if (!btn || !btn.classList) return
+
+        btn.classList.remove('lz-btn-awake')
+        void btn.offsetWidth
+        btn.classList.add('lz-btn-awake')
+        setTimeout(() => btn.classList.remove('lz-btn-awake'), 900)
+      })
+    },
     normalizeFormula: FormulaFieldAreas.methods.normalizeFormula,
     calculateFormula: FormulaFieldAreas.methods.calculateFormula,
     dateFormulaValue: FormulaFieldAreas.methods.dateFormulaValue,
@@ -2098,10 +2114,31 @@ export default {
     },
     lizontReadOn () {
       const box = document.getElementById('scrollbox')
-      const scroller = box && box.scrollHeight > box.clientHeight + 4 ? box : (document.scrollingElement || document.documentElement)
+      const inBox = box && box.scrollHeight > box.clientHeight + 4
+      const scroller = inBox ? box : (document.scrollingElement || document.documentElement)
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      // #1316 : le dernier pas s'arrête pile au bas de la page (sur iPhone, un défilement animé qui vise au-delà du bas
+      // rebondissait : la page montait puis redescendait).
+      const view = inBox ? box.clientHeight : window.innerHeight
+      const max = Math.max(0, scroller.scrollHeight - view)
+      const top = Math.min(max, scroller.scrollTop + Math.round(window.innerHeight * 0.8))
 
-      scroller.scrollBy({ top: Math.round(window.innerHeight * 0.8), behavior: reduce ? 'auto' : 'smooth' })
+      if (top - scroller.scrollTop < 2) {
+        if (this.lizontReadCheck) this.lizontReadCheck()
+
+        return
+      }
+
+      scroller.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' })
+    },
+    // #1316 : « Signer » ouvre la fenêtre de signature sans faire défiler le document jusqu'au cadre (la fenêtre le
+    // couvre ; sur iPhone, la page remontait jusqu'à la page 1 puis redescendait). Les autres champs gardent le défilement.
+    openFromBar () {
+      this.isFormVisible = true
+
+      if (!(this.hasLizontBar && ['signature', 'initials'].includes(this.currentField?.type))) {
+        this.$nextTick(() => this.scrollIntoField(this.currentField))
+      }
     },
     lzHoldState (state) {
       this.lzHold = state

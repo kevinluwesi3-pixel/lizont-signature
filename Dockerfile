@@ -32,6 +32,8 @@ COPY app/controllers/api/lizont_templates_controller.rb /app/app/controllers/api
 COPY app/controllers/api/lizont_submitters_controller.rb /app/app/controllers/api/lizont_submitters_controller.rb
 COPY app/controllers/lizont_delegations_controller.rb /app/app/controllers/lizont_delegations_controller.rb
 COPY config/initializers/zz_lizont.rb /app/config/initializers/zz_lizont.rb
+# #1316 : la version des styles et scripts de public/lizont tirée de leur contenu (LizontAssets.path).
+COPY config/initializers/zz_lizont_assets.rb /app/config/initializers/zz_lizont_assets.rb
 # #1224 : les champs calculés. Le moteur ouvert les pose à 0 dans le PDF signé ; notre initialiseur les calcule
 # (grammaire fermée : nombres, + - * /, parenthèses ; jamais un eval). Les conditions, elles, sont déjà dans le moteur.
 COPY config/initializers/zz_lizont_formulas.rb /app/config/initializers/zz_lizont_formulas.rb

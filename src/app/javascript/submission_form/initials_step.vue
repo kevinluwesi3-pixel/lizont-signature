@@ -73,7 +73,7 @@
     <div
       ref="padEl"
       class="lz-pad lz-pad-initials select-none"
-      :class="{ 'is-saved': hasSaved, 'is-typed': !isDrawInitials }"
+      :class="{ 'is-saved': hasSaved, 'is-typed': !isDrawInitials, 'is-drawing': !hasSaved && mode === 'draw' }"
     >
       <img
         v-if="hasSaved"
@@ -116,6 +116,26 @@
         aria-hidden="true"
       >
         Dessinez vos initiales ici
+      </p>
+      <p
+        v-if="!hasSaved && mode === 'draw'"
+        class="lz-pad-state"
+        aria-hidden="true"
+      >
+        <svg
+          viewBox="0 0 16 16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M3.5 8.4 6.6 11.3 12.5 4.9"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        Initiales prises
       </p>
       <div
         v-if="!hasSaved && mode === 'upload' && !isInitialsStarted"
